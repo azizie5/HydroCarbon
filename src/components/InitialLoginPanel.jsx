@@ -6,19 +6,22 @@ import {
 } from '../lib/auth';
 import {
   X,
-  User,
-  Lock,
-  GraduationCap,
-  Atom,
-  Sparkles,
-  FlaskConical,
-  ShieldCheck,
+  Eye,
+  EyeOff,
   Loader2,
-  ArrowRight,
   AlertCircle,
-  Compass
+  CheckCircle2
 } from 'lucide-react';
 
+/**
+ * InitialLoginPanel
+ * Modal login/register dengan desain bersih ala "REAKSI LAB":
+ * - Tab: Masuk Akun | Daftar Siswa | Portal Guru
+ * - Field email + sandi dengan toggle show/hide dan "Lupa kata sandi?"
+ * - Tombol utama berwarna teal
+ * - Divider ATAU + tombol Google (stub — Google login belum dikonfigurasi)
+ * - Tautan tamu di bagian bawah
+ */
 export default function InitialLoginPanel({
   isOpen,
   onClose,
@@ -26,412 +29,299 @@ export default function InitialLoginPanel({
   onTeacherLoginSuccess,
   onGuestEnter
 }) {
-  // Tab Peran: 'siswa' (Student) atau 'guru' (Teacher)
-  const [activeRole, setActiveRole] = useState('siswa'); // 'siswa' | 'guru'
+  // 'login' | 'register' | 'guru'
+  const [tab, setTab] = useState('login');
 
-  // State Input Form Siswa
-  const [studentMode, setStudentMode] = useState('login'); // 'login' | 'register'
-  const [studentEmail, setStudentEmail] = useState('');
-  const [studentPassword, setStudentPassword] = useState('');
-  const [studentName, setStudentName] = useState('');
+  // Form fields
+  const [name, setName]           = useState('');
+  const [email, setEmail]         = useState('');
+  const [password, setPassword]   = useState('');
+  const [showPass, setShowPass]   = useState(false);
 
-  // State Input Form Guru (Hanya Email & Sandi)
-  const [teacherEmail, setTeacherEmail] = useState('');
-  const [teacherPassword, setTeacherPassword] = useState('');
-
-  // Status & Feedback
+  // Status
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
+  const [error, setError]         = useState('');
+  const [success, setSuccess]     = useState('');
 
-  // Simpan elemen pemicu untuk mengembalikan fokus saat dialog ditutup
-  const lastActiveElementRef = useRef(null);
+  const lastFocusRef = useRef(null);
 
+  // Tangkap elemen aktif sebelum modal terbuka
   useEffect(() => {
-    if (isOpen) {
-      lastActiveElementRef.current = document.activeElement;
-    }
+    if (isOpen) lastFocusRef.current = document.activeElement;
   }, [isOpen]);
 
   const handleClose = useCallback(() => {
     onClose();
-    if (lastActiveElementRef.current && typeof lastActiveElementRef.current.focus === 'function') {
-      setTimeout(() => {
-        try {
-          lastActiveElementRef.current?.focus();
-        } catch {
-          // ignore
-        }
-      }, 50);
-    }
+    setTimeout(() => { try { lastFocusRef.current?.focus(); } catch { /**/ } }, 50);
   }, [onClose]);
 
-  // Keyboard Escape listener untuk menutup dialog
+  // Tutup dengan Escape
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        handleClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    const onKey = (e) => { if (e.key === 'Escape') handleClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, handleClose]);
+
+  // Reset form saat berganti tab
+  const switchTab = (t) => {
+    setTab(t);
+    setError('');
+    setSuccess('');
+    setEmail('');
+    setPassword('');
+    setName('');
+    setShowPass(false);
+  };
 
   if (!isOpen) return null;
 
-  // 1. Handle Submit Login / Register Siswa
-  const handleStudentSubmit = async (e) => {
+  /* ── Handlers ─────────────────────────────────────────────────── */
+
+  const handleLogin = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
-    setErrorMessage('');
-    setSuccessMessage('');
+    setIsLoading(true); setError(''); setSuccess('');
     try {
-      if (studentMode === 'login') {
-        const userCredential = await signInStudent(studentEmail, studentPassword);
-        setSuccessMessage('Berhasil masuk sebagai Siswa!');
-        onClose();
-        if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
-      } else {
-        const userCredential = await registerStudent(studentEmail, studentPassword, studentName);
-        setSuccessMessage('Akun Siswa berhasil didaftarkan!');
-        onClose();
-        if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
-      }
+      const cred = await signInStudent(email, password);
+      setSuccess('Berhasil masuk! Selamat belajar.');
+      onClose();
+      onStudentLoginSuccess?.(cred.user);
     } catch (err) {
-      setErrorMessage(err.message || 'Gagal masuk. Periksa kembali email dan kata sandi.');
-    } finally {
-      setIsLoading(false);
-    }
+      setError(err.message || 'Gagal masuk. Periksa email dan kata sandi.');
+    } finally { setIsLoading(false); }
   };
 
-  // 2. Handle Submit Login Guru
-  const handleTeacherSubmit = async (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
-    setErrorMessage('');
-    setSuccessMessage('');
+    setIsLoading(true); setError(''); setSuccess('');
     try {
-      const result = await signInTeacher(teacherEmail, teacherPassword);
-      setSuccessMessage('Berhasil masuk Portal Guru! Membuka Dashboard Kelas...');
+      const cred = await registerStudent(email, password, name);
+      setSuccess('Akun berhasil dibuat! Selamat belajar.');
       onClose();
-      if (onTeacherLoginSuccess) onTeacherLoginSuccess(result.user);
+      onStudentLoginSuccess?.(cred.user);
     } catch (err) {
-      setErrorMessage(err.message || 'Email atau sandi guru tidak sesuai.');
-    } finally {
-      setIsLoading(false);
-    }
+      setError(err.message || 'Gagal mendaftar. Coba lagi.');
+    } finally { setIsLoading(false); }
   };
 
-  // 3. Masuk Cepat Demo Siswa (1-Klik)
-  const handleQuickDemoStudent = async () => {
-    setIsLoading(true);
-    setErrorMessage('');
-    setSuccessMessage('Menghubungkan akun Siswa Demo...');
+  const handleTeacherLogin = async (e) => {
+    e.preventDefault();
+    setIsLoading(true); setError(''); setSuccess('');
     try {
-      const userCredential = await signInStudent("siswa.kimia@hydrocarbedu.id", "kimia12345");
-      setSuccessMessage('Masuk sebagai Siswa Demo!');
+      const result = await signInTeacher(email, password);
+      setSuccess('Berhasil masuk Portal Guru!');
       onClose();
-      if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
+      onTeacherLoginSuccess?.(result.user);
     } catch (err) {
-      setErrorMessage(err.message || 'Gagal masuk sebagai Siswa Demo.');
-    } finally {
-      setIsLoading(false);
-    }
+      setError(err.message || 'Email atau kata sandi guru tidak sesuai.');
+    } finally { setIsLoading(false); }
   };
 
-  // 4. Masuk Cepat Demo Guru (1-Klik)
-  const handleQuickDemoTeacher = async () => {
-    setIsLoading(true);
-    setErrorMessage('');
-    setSuccessMessage('Menghubungkan akun Guru Demo...');
-    try {
-      const result = await signInTeacher('guru.kimia@hydrocarbedu.id', 'guru12345');
-      setSuccessMessage('Masuk sebagai Guru Demo (Dra. Fatichatun N.)');
-      onClose();
-      if (onTeacherLoginSuccess) onTeacherLoginSuccess(result.user);
-    } catch (err) {
-      setErrorMessage(err.message || 'Gagal masuk sebagai Guru Demo.');
-    } finally {
-      setIsLoading(false);
-    }
+  const handleGoogleStub = () => {
+    setError('Masuk dengan Google belum tersedia. Gunakan email & kata sandi.');
   };
+
+  /* ── Helpers UI ───────────────────────────────────────────────── */
+
+  const isRegister = tab === 'register';
+  const isGuru     = tab === 'guru';
+  const submitFn   = isGuru ? handleTeacherLogin : isRegister ? handleRegister : handleLogin;
+
+  const TAB_STYLES = {
+    active: 'border-b-2 border-cyan-500 text-cyan-600 font-semibold pb-2',
+    idle:   'text-stone-400 hover:text-stone-700 pb-2 transition-colors'
+  };
+
+  /* ── Render ───────────────────────────────────────────────────── */
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="initial-login-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/70 backdrop-blur-md animate-fadeIn"
+      aria-labelledby="login-panel-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
     >
-      {/* Container Utama */}
-      <div
-        className="relative w-full max-w-md sm:max-w-lg rounded-3xl p-5 sm:p-7 shadow-2xl border-4 border-[#667436]/40 overflow-hidden"
-        style={{ backgroundColor: '#FFFDD0' }}
-      >
-        {/* Dekorasi Visual */}
-        <div className="absolute top-2 left-3 text-[#667436]/25 pointer-events-none select-none">
-          <Atom className="w-12 h-12" />
-        </div>
-        <div className="absolute top-2 right-12 text-[#667436]/30 pointer-events-none select-none animate-pulse">
-          <Sparkles className="w-8 h-8" />
-        </div>
-        <div className="absolute bottom-2 right-3 text-[#667436]/20 pointer-events-none select-none">
-          <FlaskConical className="w-10 h-10" />
-        </div>
+      {/* Kartu Modal */}
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-7 overflow-y-auto max-h-[95vh]">
 
         {/* Tombol Tutup */}
         <button
           onClick={handleClose}
-          className="absolute top-3.5 right-3.5 p-2 rounded-full text-[#667436] hover:bg-[#667436]/15 transition-colors cursor-pointer z-20"
-          aria-label="Tutup dan Eksplorasi"
-          title="Tutup dan Jelajahi Website"
+          className="absolute top-4 right-4 text-stone-400 hover:text-stone-700 transition-colors"
+          aria-label="Tutup"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Header */}
-        <div className="text-center mb-4">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-[#667436]/15 text-[#667436] border border-[#667436]/30 mb-2">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Selamat Datang di HydrocarbonEdu</span>
-          </div>
-          <button
-            type="button"
-            onClick={onGuestEnter}
-            className="mt-3 w-full py-2.5 px-4 rounded-full bg-stone-100 text-stone-800 hover:bg-stone-200 font-heading font-bold text-sm"
-          >
-            Masuk sebagai Tamu
-          </button>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-stone-900 font-heading tracking-tight">
-            Pilih Akses Masuk Pembelajaran
+        <div className="mb-5">
+          <h2 id="login-panel-title" className="text-xl font-bold text-stone-900 leading-tight">
+            Masuk ke <span className="text-cyan-600">HydrocarbonEdu</span>
           </h2>
-          <p className="text-xs text-stone-600 mt-1">
-            Silakan pilih peran Anda untuk menyimpan progres materi atau memantau evaluasi kelas.
+          <p className="text-sm text-stone-500 mt-1">
+            Penyimpanan hasil belajar cloud untuk Siswa &amp; Guru
           </p>
         </div>
 
-        {/* Role Tabs */}
-        <div className="grid grid-cols-2 gap-2 p-1.5 bg-stone-200/70 rounded-2xl mb-4 border border-[#667436]/20">
-          <button
-            type="button"
-            onClick={() => { setActiveRole('siswa'); setErrorMessage(''); setSuccessMessage(''); }}
-            className={`py-2 px-3 rounded-xl font-heading font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeRole === 'siswa'
-                ? "bg-[#667436] text-white shadow-md"
-                : "text-stone-700 hover:text-stone-900 hover:bg-white/50"
-            }`}
-          >
-            <User className="w-4 h-4" />
-            <span>Masuk Siswa</span>
+        {/* Tab Selector */}
+        <div className="flex gap-5 border-b border-stone-200 mb-5 text-sm">
+          <button type="button" onClick={() => switchTab('login')}
+            className={tab === 'login' ? TAB_STYLES.active : TAB_STYLES.idle}>
+            Masuk Akun
           </button>
-          <button
-            type="button"
-            onClick={() => { setActiveRole('guru'); setErrorMessage(''); setSuccessMessage(''); }}
-            className={`py-2 px-3 rounded-xl font-heading font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeRole === 'guru'
-                ? "bg-[#667436] text-white shadow-md"
-                : "text-stone-700 hover:text-stone-900 hover:bg-white/50"
-            }`}
-          >
-            <GraduationCap className="w-4 h-4" />
-            <span>Portal Guru</span>
+          <button type="button" onClick={() => switchTab('register')}
+            className={tab === 'register' ? TAB_STYLES.active : TAB_STYLES.idle}>
+            Daftar Siswa
+          </button>
+          <button type="button" onClick={() => switchTab('guru')}
+            className={tab === 'guru' ? TAB_STYLES.active : TAB_STYLES.idle}>
+            Portal Guru
           </button>
         </div>
 
-        {/* Alerts */}
-        {errorMessage && (
-          <div className="mb-3.5 p-3 rounded-2xl bg-rose-100 border border-rose-300 text-rose-900 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-        {successMessage && (
-          <div className="mb-3.5 p-3 rounded-2xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs flex items-center gap-2">
-            <Sparkles className="w-4 h-4 shrink-0 text-emerald-700" />
-            <span>{successMessage}</span>
+        {/* Alert Error */}
+        {error && (
+          <div className="flex items-start gap-2 mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
           </div>
         )}
 
-        {/* Form Card */}
-        <div className="rounded-3xl p-5 sm:p-6 shadow-xl text-center space-y-3.5 border border-white/20 transition-all" style={{ backgroundColor: '#2b471e' }}>
-          {activeRole === 'siswa' ? (
+        {/* Alert Sukses */}
+        {success && (
+          <div className="flex items-start gap-2 mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{success}</span>
+          </div>
+        )}
+
+        {/* Form */}
+        <form onSubmit={submitFn} className="space-y-4">
+
+          {/* Nama — hanya di tab Daftar */}
+          {isRegister && (
             <div>
-              <div className="flex items-center justify-center gap-2 mb-1">
-                <Atom className="w-5 h-5 text-white" />
-                <h3 className="text-xl sm:text-2xl font-extrabold text-white font-heading tracking-wide">
-                  {studentMode === 'login' ? 'Login Siswa' : 'Daftar Akun Siswa'}
-                </h3>
-              </div>
-              <p className="text-xs text-emerald-100/80 mb-3">Simpan skor kuis, lencana kimia, dan progres 3D molekul Anda.</p>
-              <form onSubmit={handleStudentSubmit} className="space-y-3 text-left">
-                {studentMode === 'register' && (
-                  <div className="relative">
-                    <input
-                      type="text"
-                      required
-                      value={studentName}
-                      onChange={(e) => setStudentName(e.target.value)}
-                      placeholder="Nama Lengkap Siswa"
-                      className="w-full py-2.5 px-4 pr-11 rounded-full text-xs sm:text-sm bg-[#50723c] text-white placeholder-emerald-100/70 border border-emerald-400/30 outline-none focus:ring-2 focus:ring-white transition-all"
-                    />
-                    <User className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
-                  </div>
-                )}
-                <div className="relative">
-                  <input
-                    type="email"
-                    required
-                    value={studentEmail}
-                    onChange={(e) => setStudentEmail(e.target.value)}
-                    placeholder="Username / Email Siswa"
-                    className="w-full py-2.5 px-4 pr-11 rounded-full text-xs sm:text-sm bg-[#50723c] text-white placeholder-emerald-100/70 border border-emerald-400/30 outline-none focus:ring-2 focus:ring-white transition-all"
-                  />
-                  <User className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
-                </div>
-                <div className="relative">
-                  <input
-                    type="password"
-                    required
-                    value={studentPassword}
-                    onChange={(e) => setStudentPassword(e.target.value)}
-                    placeholder="Password"
-                    className="w-full py-2.5 px-4 pr-11 rounded-full text-xs sm:text-sm bg-[#50723c] text-white placeholder-emerald-100/70 border border-emerald-4
-                    00/30 outline-none focus:ring-2 focus:ring-white transition-all"
-                  />
-                  <Lock className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
-                </div>
-                <div className="pt-1">
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="w-full py-2.5 px-4 rounded-full font-heading font-extrabold text-sm sm:text-base bg-white hover:bg-stone-100 text-[#2b471e] shadow-lg transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {isLoading ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <span>{studentMode === 'login' ? 'Login' : 'Daftar Sekarang'}</span>
-                    )}
-                  </button>
-                </div>
-                {/* Toggle Login / Register */}
-                <div className="pt-2 text-xs text-emerald-100/90">
-                  {studentMode === 'login' ? (
-                    <span>
-                      Belum punya akun?{' '}
-                      <button
-                        type="button"
-                        onClick={() => { setStudentMode('register'); setErrorMessage(''); }}
-                        className="text-white font-bold underline cursor-pointer hover:text-amber-200"
-                      >
-                        Daftar Baru
-                      </button>
-                    </span>
-                  ) : (
-                    <span>
-                      Sudah punya akun?{' '}
-                      <button
-                        type="button"
-                        onClick={() => { setStudentMode('login'); setErrorMessage(''); }}
-                        className="text-white font-bold underline cursor-pointer hover:text-amber-200"
-                      >
-                        Login di sini
-                      </button>
-                    </span>
-                  )}
-                </div>
-              </form>
-            </div>
-          ) : (
-            <div>
-              <div className="flex items-center justify-center gap-2 mb-1">
-                <GraduationCap className="w-6 h-6 text-white" />
-                <h3 className="text-xl sm:text-2xl font-extrabold text-white font-heading tracking-wide">Login Guru</h3>
-              </div>
-              <p className="text-xs text-emerald-100/80 mb-3">Akses pemantauan nilai siswa, ketuntasan materi, dan rekap kelas.</p>
-              <form onSubmit={handleTeacherSubmit} className="space-y-3 text-left">
-                <div className="relative">
-                  <input
-                    type="email"
-                    required
-                    value={teacherEmail}
-                    onChange={(e) => setTeacherEmail(e.target.value)}
-                    placeholder="Email Guru"
-                    className="w-full py-2.5 px-4 pr-11 rounded-full text-xs sm:text-sm bg-[#50723c] text-white placeholder-emerald-100/70 border border-emerald-400/30 outline-none focus:ring-2 focus:ring-white transition-all"
-                  />
-                  <User className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
-                </div>
-                <div className="relative">
-                  <input
-                    type="password"
-                    required
-                    value={teacherPassword}
-                    onChange={(e) => setTeacherPassword(e.target.value)}
-                    placeholder="Kata Sandi"
-                    className="w-full py-2.5 px-4 pr-11 rounded-full text-xs sm:text-sm bg-[#50723c] text-white placeholder-emerald-100/70 border border-emerald-400/30 outline-none focus:ring-2 focus:ring-white transition-all"
-                  />
-                  <Lock className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
-                </div>
-                <div className="pt-1">
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="w-full py-2.5 px-4 rounded-full font-heading font-extrabold text-sm sm:text-base bg-white hover:bg-stone-100 text-[#2b471e] shadow-lg transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {isLoading ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <span>Masuk Portal Guru</span>
-                    )}
-                  </button>
-                </div>
-              </form>
-              {import.meta.env.DEV && (
-                <div className="pt-2 text-[11px] text-emerald-100/80">
-                  Demo Guru: <span className="text-white font-semibold">guru.kimia@hydrocarbedu.id</span> / <span className="text-white font-semibold">guru12345</span>
-                </div>
-              )}
+              <label className="block text-sm font-medium text-stone-700 mb-1">
+                Nama Lengkap
+              </label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Nama lengkap Anda"
+                className="w-full px-4 py-2.5 rounded-lg border border-stone-300 text-sm text-stone-800 placeholder-stone-400 outline-none focus:ring-2 focus:ring-cyan-400 focus:border-cyan-400 transition"
+              />
             </div>
           )}
-        </div>
 
-        {/* Quick Demo Buttons */}
-        {import.meta.env.DEV && (
-          <div className="mt-3.5 flex items-center justify-center gap-2">
-            {activeRole === 'siswa' ? (
-              <button
-                type="button"
-                onClick={handleQuickDemoStudent}
-                className="text-xs font-bold text-[#667436] hover:underline flex items-center gap-1.5 bg-white/70 px-3.5 py-1.5 rounded-full border border-[#667436]/30 shadow-xs cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Masuk Cepat Sebagai Siswa Demo (1-Klik)</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleQuickDemoTeacher}
-                className="text-xs font-bold text-[#667436] hover:underline flex items-center gap-1.5 bg-white/70 px-3.5 py-1.5 rounded-full border border-[#667436]/30 shadow-xs cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Masuk Cepat Sebagai Guru Demo (1-Klik)</span>
-              </button>
-            )}
+          {/* Email */}
+          <div>
+            <label className="block text-sm font-medium text-stone-700 mb-1">
+              Alamat Email
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={isGuru ? 'email.guru@sekolah.sch.id' : 'nama@sekolah.sch.id'}
+              className="w-full px-4 py-2.5 rounded-lg border border-stone-300 text-sm text-stone-800 placeholder-stone-400 outline-none focus:ring-2 focus:ring-cyan-400 focus:border-cyan-400 transition"
+            />
           </div>
+
+          {/* Kata Sandi */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-sm font-medium text-stone-700">Kata Sandi</label>
+              {!isRegister && (
+                <button
+                  type="button"
+                  className="text-xs text-cyan-600 hover:underline"
+                  onClick={() => setError('Fitur lupa kata sandi belum tersedia.')}
+                >
+                  Lupa kata sandi?
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <input
+                type={showPass ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan kata sandi"
+                className="w-full px-4 py-2.5 pr-11 rounded-lg border border-stone-300 text-sm text-stone-800 placeholder-stone-400 outline-none focus:ring-2 focus:ring-cyan-400 focus:border-cyan-400 transition"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+              >
+                {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Tombol Submit */}
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="w-full py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 active:bg-cyan-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {isLoading
+              ? <Loader2 className="w-4 h-4 animate-spin" />
+              : <span>{isGuru ? 'Masuk Portal Guru' : isRegister ? 'Daftar Sekarang' : 'Masuk ke Akun'}</span>
+            }
+          </button>
+        </form>
+
+        {/* Divider & Google (hanya untuk siswa) */}
+        {!isGuru && (
+          <>
+            <div className="flex items-center gap-3 my-4">
+              <div className="flex-1 h-px bg-stone-200" />
+              <span className="text-xs text-stone-400 font-medium">ATAU</span>
+              <div className="flex-1 h-px bg-stone-200" />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoogleStub}
+              className="w-full flex items-center justify-center gap-2.5 py-2.5 rounded-lg border border-stone-300 hover:bg-stone-50 transition text-sm font-medium text-stone-700"
+            >
+              {/* Google G icon */}
+              <svg viewBox="0 0 48 48" className="w-5 h-5" aria-hidden="true">
+                <path fill="#EA4335" d="M24 9.5c3.1 0 5.6 1.1 7.6 2.9l5.6-5.6C33.5 3.5 29 1.5 24 1.5 14.9 1.5 7.2 7.2 4.1 15.1l6.5 5C12.3 13.3 17.7 9.5 24 9.5z"/>
+                <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.7c-.6 3-2.3 5.5-4.8 7.2l7.4 5.7c4.3-4 6.8-9.9 6.8-16.9z"/>
+                <path fill="#FBBC05" d="M10.6 28.1a14.6 14.6 0 0 1 0-8.2l-6.5-5A23.3 23.3 0 0 0 1.5 24c0 3.8.9 7.3 2.6 10.4l6.5-6.3z"/>
+                <path fill="#34A853" d="M24 46.5c5 0 9.2-1.7 12.3-4.5l-7.4-5.7c-1.7 1.1-3.8 1.8-4.9 1.8-6.3 0-11.6-4.2-13.4-9.9l-6.5 5A22.5 22.5 0 0 0 24 46.5z"/>
+              </svg>
+              Masuk dengan Google
+            </button>
+          </>
         )}
 
-        {/* Bottom Close / Guest Exploration */}
-        <div className="mt-3 pt-3 border-t border-[#667436]/20 text-center">
+        {/* Lanjutkan tanpa login */}
+        <div className="mt-5 text-center">
           <button
             type="button"
-            onClick={handleClose}
-            className="text-xs font-bold text-stone-600 hover:text-stone-900 inline-flex items-center gap-1.5 transition-colors cursor-pointer group"
+            onClick={onGuestEnter}
+            className="text-xs text-stone-500 hover:text-cyan-600 hover:underline transition-colors"
           >
-            <Compass className="w-3.5 h-3.5 text-emerald-700 group-hover:rotate-45 transition-transform" />
-            <span>Eksplorasi Web Terlebih Dahulu (Mode Tamu)</span>
-            <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+            Lanjutkan tanpa login (Mode Tamu)
           </button>
         </div>
+
+        {/* Demo hint — dev only */}
+        {import.meta.env.DEV && (
+          <div className="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 space-y-1">
+            <p className="font-semibold">Akun Demo</p>
+            <p>Siswa: <span className="font-mono">siswa.kimia@hydrocarbedu.id</span> / <span className="font-mono">kimia12345</span></p>
+            <p>Guru: <span className="font-mono">guru.kimia@hydrocarbedu.id</span> / <span className="font-mono">guru12345</span></p>
+          </div>
+        )}
       </div>
     </div>
   );
