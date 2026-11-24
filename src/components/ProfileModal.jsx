@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { calcPercent, getPredicate, formatPercent } from '../utils/scoring';
 import { 
   auth, 
   db 
@@ -32,7 +33,6 @@ import {
   KeyRound, 
   Check, 
   Loader2, 
-  Flame,
   ShieldCheck
 } from 'lucide-react';
 
@@ -201,10 +201,27 @@ export default function ProfileModal({ isOpen, onClose }) {
     }
   };
 
+  // Keyboard Escape listener untuk menutup dialog profil
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm animate-fadeIn">
+    <div 
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="profile-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm animate-fadeIn"
+    >
       
       {/* Container Kartu Profil / Login di Tengah Layar */}
       <div 
@@ -332,33 +349,54 @@ export default function ProfileModal({ isOpen, onClose }) {
                 </span>
               </div>
 
-              {/* Grid Skor & Streak */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {/* Total Skor Kuis */}
-                <div className="p-3 rounded-xl bg-[#FFFDD0]/70 border border-[#667436]/20 text-center">
-                  <div className="text-[10px] text-stone-600 font-medium">Total Skor Kuis</div>
-                  <div className="text-xl font-extrabold text-[#667436] font-heading mt-0.5">
-                    {studentStats?.totalScore || 0} <span className="text-xs font-normal">Pts</span>
-                  </div>
-                </div>
+              {/* Grid Skor & Predikat Belajar (Pemisahan Nilai & Poin) */}
+              {(() => {
+                const studentPercent = typeof studentStats?.percent === 'number'
+                  ? studentStats.percent
+                  : typeof studentStats?.lastPercent === 'number'
+                  ? studentStats.lastPercent
+                  : (typeof studentStats?.totalScore === 'number' && studentStats.totalScore >= 100 && studentStats.totalScore <= 800 && studentStats.totalScore % 100 === 0
+                    ? calcPercent(studentStats.totalScore / 100, 8)
+                    : (studentStats?.totalScore <= 8 && studentStats?.totalScore > 0 ? calcPercent(studentStats.totalScore, 8) : (studentStats?.totalScore || 0)));
+                const studentGamePoints = studentStats?.gamePoints ?? studentStats?.totalScore ?? 0;
+                const studentPredicate = studentStats?.status || getPredicate(studentPercent);
 
-                {/* Kuis Selesai */}
-                <div className="p-3 rounded-xl bg-[#FFFDD0]/70 border border-[#667436]/20 text-center">
-                  <div className="text-[10px] text-stone-600 font-medium">Kuis Selesai</div>
-                  <div className="text-xl font-extrabold text-stone-800 font-heading mt-0.5">
-                    {studentStats?.completedQuizzes || 0} <span className="text-xs font-normal">Sesi</span>
-                  </div>
-                </div>
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {/* Nilai Kuis */}
+                    <div className="p-3 rounded-xl bg-[#FFFDD0]/70 border border-[#667436]/20 text-center">
+                      <div className="text-[10px] text-stone-600 font-medium">Nilai Kuis</div>
+                      <div className="text-xl font-extrabold text-stone-900 font-heading mt-0.5">
+                        {formatPercent(studentPercent)}
+                      </div>
+                    </div>
 
-                {/* Streak Belajar */}
-                <div className="p-3 rounded-xl bg-[#FFFDD0]/70 border border-[#667436]/20 text-center col-span-2 sm:col-span-1">
-                  <div className="text-[10px] text-stone-600 font-medium">Streak Belajar</div>
-                  <div className="text-xl font-extrabold text-amber-700 font-heading mt-0.5 flex items-center justify-center gap-1">
-                    <Flame className="w-4 h-4 fill-amber-500 text-amber-500" />
-                    <span>{studentStats?.streak || 1}x</span>
+                    {/* Predikat */}
+                    <div className="p-3 rounded-xl bg-[#FFFDD0]/70 border border-[#667436]/20 text-center">
+                      <div className="text-[10px] text-stone-600 font-medium">Predikat</div>
+                      <div className="text-xs font-bold text-[#667436] mt-1.5 truncate">
+                        {studentPredicate}
+                      </div>
+                    </div>
+
+                    {/* Poin Game */}
+                    <div className="p-3 rounded-xl bg-[#FFFDD0]/70 border border-[#667436]/20 text-center">
+                      <div className="text-[10px] text-stone-600 font-medium">Poin Game</div>
+                      <div className="text-xl font-extrabold text-[#667436] font-heading mt-0.5">
+                        {studentGamePoints} <span className="text-[10px] font-normal">Pts</span>
+                      </div>
+                    </div>
+
+                    {/* Kuis Selesai */}
+                    <div className="p-3 rounded-xl bg-[#FFFDD0]/70 border border-[#667436]/20 text-center">
+                      <div className="text-[10px] text-stone-600 font-medium">Kuis Selesai</div>
+                      <div className="text-xl font-extrabold text-stone-800 font-heading mt-0.5">
+                        {studentStats?.completedQuizzes || 0} <span className="text-[10px] font-normal">Sesi</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Progres Materi Hidrokarbon */}
               <div>

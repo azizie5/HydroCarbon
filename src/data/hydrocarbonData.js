@@ -1,5 +1,7 @@
 // Data komprehensif materi, rumus, 3D molekul, dan kuis HydrocarbonEdu
 
+export const QUESTION_BANK_VERSION = '1.0.0';
+
 export const ALKANA_DATA = {
   title: "Alkana (Hidrokarbon Jenuh)",
   formula: "CₙH₂ₙ₊₂",

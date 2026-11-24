@@ -9,8 +9,14 @@ import TeacherPortalModal from './components/TeacherPortalModal';
 import InitialLoginPanel from './components/InitialLoginPanel';
 import OnboardingTour from './components/OnboardingTour';
 import Footer from './components/Footer';
+import ErrorBoundary from './components/ErrorBoundary';
+import MoleculeFallback from './components/MoleculeFallback';
+import { isPersistent } from './utils/safeStorage';
 
 export default function App() {
+  // Pengecekan ketersediaan penyimpanan persisten browser
+  const [isStoragePersistent] = useState(() => isPersistent());
+
   // State Panel Login Awal: Otomatis terbuka saat website pertama kali dibuka
   const [isInitialAuthOpen, setIsInitialAuthOpen] = useState(true);
 
@@ -32,6 +38,18 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-stone-800 selection:bg-emerald-200 selection:text-emerald-950 font-sans">
+      {/* Banner Peringatan jika browser storage tidak persisten/tersedia */}
+      {!isStoragePersistent && (
+        <aside
+          role="status"
+          aria-live="polite"
+          className="bg-amber-500 text-stone-900 px-4 py-2 text-xs sm:text-sm font-semibold text-center sticky top-0 z-[60] shadow-sm flex items-center justify-center gap-2 border-b border-amber-600/30"
+        >
+          <span aria-hidden="true">⚠️</span>
+          <span>Penyimpanan browser tidak tersedia. Progres tidak akan tersimpan setelah halaman ditutup.</span>
+        </aside>
+      )}
+
       {/* Sticky Glass Navbar dengan pemicu Profil Siswa, Portal Guru, dan Login Awal */}
       <Navbar 
         onOpenProfile={() => setIsProfileOpen(true)} 
@@ -42,16 +60,27 @@ export default function App() {
       {/* Main Single Page Content */}
       <main>
         {/* 1. Hero Section */}
-        <Hero />
+        <ErrorBoundary errorMessage="Gagal memuat bagian beranda utama.">
+          <Hero />
+        </ErrorBoundary>
 
         {/* 2. Materi & Modul Section (Alkana, Alkena, Alkuna, Isomer, IUPAC Explorer) */}
-        <MateriSection />
+        <ErrorBoundary errorMessage="Gagal memuat modul materi hidrokarbon.">
+          <MateriSection />
+        </ErrorBoundary>
 
         {/* 3. Interactive 3D Molecule Lab */}
-        <MoleculeLab />
+        <ErrorBoundary 
+          errorMessage="Gagal memuat Lab Molekul 3D." 
+          fallback={<section id="lab" className="py-20 px-4 max-w-7xl mx-auto"><MoleculeFallback /></section>}
+        >
+          <MoleculeLab />
+        </ErrorBoundary>
 
         {/* 4. Gamified Quiz Section */}
-        <QuizSection />
+        <ErrorBoundary errorMessage="Gagal memuat kuis interaktif.">
+          <QuizSection />
+        </ErrorBoundary>
       </main>
 
       {/* Panel Login Awal (Siswa & Guru) di Awal Buka Website */}

@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '../firebase/config';
+import { KKM, calcPercent, getPredicate, formatPercent } from '../utils/scoring';
+import { useAuth, signInTeacher, signOutUser } from '../lib/auth';
 import { 
   collection, 
   onSnapshot, 
@@ -21,7 +23,6 @@ import {
   Sparkles, 
   Atom, 
   Search,
-  ShieldCheck,
   Loader2,
   Trash2,
   AlertTriangle,
@@ -30,8 +31,10 @@ import {
 } from 'lucide-react';
 
 export default function TeacherPortalModal({ isOpen, onClose }) {
-  // State Autentikasi Guru (Email & Sandi Saja)
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  // Autentikasi berbasis peran Firestore (Role 'guru' terverifikasi dari teachers/{uid})
+  const { user, role, profileData } = useAuth();
+
+  // State Form Login Guru
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -49,18 +52,40 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
   const [studentToDelete, setStudentToDelete] = useState(null); // untuk hapus per-siswa
   const [actionNotice, setActionNotice] = useState({ type: '', text: '' });
 
-  // Profil Guru
+  // Simpan elemen pemicu untuk mengembalikan fokus saat modal ditutup
+  const lastActiveElementRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      lastActiveElementRef.current = document.activeElement;
+    }
+  }, [isOpen]);
+
+  const handleClose = useCallback(() => {
+    onClose();
+    if (lastActiveElementRef.current && typeof lastActiveElementRef.current.focus === 'function') {
+      setTimeout(() => {
+        try {
+          lastActiveElementRef.current?.focus();
+        } catch {
+          // ignore
+        }
+      }, 50);
+    }
+  }, [onClose]);
+
+  // Profil Guru Dinamis dari Firestore teachers/{uid} atau Firebase Auth displayName
   const teacherProfile = {
-    name: 'Dra. Fatichatun Nazlah, M.Pd.',
-    subject: 'Kimia Organik (Fase F - Kelas XI)',
-    school: 'SMA Negeri Indonesia'
+    name: profileData?.fullName || profileData?.name || user?.displayName || user?.email || 'Guru Kimia',
+    subject: profileData?.subject || 'Kimia Organik (Fase F - Kelas XI)',
+    school: profileData?.school || 'SMA Negeri Indonesia'
   };
 
   // ------------------------------------------------------------------
   // 1. SINKRONISASI REAL-TIME DATA SISWA DARI FIRESTORE
   // ------------------------------------------------------------------
   useEffect(() => {
-    if (!isLoggedIn || !isOpen) return;
+    if (role !== 'guru' || !isOpen) return;
 
     const usersCollection = collection(db, 'users');
 
@@ -72,19 +97,35 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
         // Lewatkan jika akun ini adalah akun guru
         if (data.role === 'guru') return;
 
-        const score = data.totalScore ?? data.score ?? 0;
+        let percent = 0;
+        if (typeof data.percent === 'number') {
+          percent = data.percent;
+        } else if (typeof data.lastPercent === 'number') {
+          percent = data.lastPercent;
+        } else if (typeof data.correctCount === 'number') {
+          percent = calcPercent(data.correctCount, data.totalQuestions || 8);
+        } else if (typeof data.totalScore === 'number') {
+          if (data.totalScore >= 100 && data.totalScore <= 800 && data.totalScore % 100 === 0) {
+            percent = calcPercent(data.totalScore / 100, 8);
+          } else if (data.totalScore <= 8 && data.totalScore > 0) {
+            percent = calcPercent(data.totalScore, 8);
+          } else {
+            percent = data.totalScore;
+          }
+        }
+
+        const gamePoints = data.gamePoints ?? data.totalScore ?? data.score ?? 0;
         const progress = data.materiProgress ?? data.progress ?? 0;
-        
-        let status = 'Perlu Remedial';
-        if (score >= 80) status = 'Sangat Baik';
-        else if (score >= 60) status = 'Tuntas';
+        const status = getPredicate(percent);
 
         realTimeStudents.push({
           id: docSnap.id,
           name: data.fullName || data.name || 'Siswa Kimia',
           email: data.email || 'siswa@hydrocarbedu.id',
           class: data.class || 'XI-MIPA-1',
-          score: score,
+          percent: percent,
+          gamePoints: gamePoints,
+          score: percent,
           progress: progress,
           status: status,
           completedQuizzes: data.completedQuizzes || 1,
@@ -102,40 +143,31 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
     });
 
     return () => unsubscribe();
-  }, [isLoggedIn, isOpen]);
+  }, [role, isOpen]);
 
-  // Handle Login Guru (Hanya Email & Sandi)
-  const handleTeacherLogin = (e) => {
+  // Handle Login Guru (Verifikasi Nyata ke Firebase Auth & Dokumen teachers/{uid})
+  const handleTeacherLogin = async (e) => {
     e.preventDefault();
     setIsLoading(true);
     setAuthError('');
 
-    setTimeout(() => {
-      if (emailInput.includes('@') && passwordInput.length >= 6) {
-        setIsFetchingRealtime(true);
-        setIsLoggedIn(true);
-      } else {
-        setAuthError('Email atau sandi guru tidak sesuai (kata sandi minimal 6 karakter).');
-      }
-      setIsLoading(false);
-    }, 450);
-  };
-
-  // Login Cepat Akun Guru Demo
-  const handleDemoTeacherLogin = () => {
-    setEmailInput('guru.kimia@hydrocarbedu.id');
-    setPasswordInput('guru12345');
-    setIsLoading(true);
-    setTimeout(() => {
+    try {
+      await signInTeacher(emailInput, passwordInput);
       setIsFetchingRealtime(true);
-      setIsLoggedIn(true);
+    } catch (err) {
+      setAuthError(err.message || 'Email atau sandi guru tidak sesuai.');
+    } finally {
       setIsLoading(false);
-    }, 300);
+    }
   };
 
   // Logout Guru
-  const handleTeacherLogout = () => {
-    setIsLoggedIn(false);
+  const handleTeacherLogout = async () => {
+    try {
+      await signOutUser();
+    } catch (err) {
+      console.warn("Logout notice:", err);
+    }
     setEmailInput('');
     setPasswordInput('');
     setAuthError('');
@@ -150,16 +182,16 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
     return matchClass && matchSearch;
   });
 
-  // Statistik Dinamis Berdasarkan Data Real-time
+  // Statistik Dinamis Berdasarkan Data Real-time (HANYA memakai persentase akademik)
   const totalStudents = studentsData.length;
-  const avgScore = totalStudents > 0 
-    ? (studentsData.reduce((acc, curr) => acc + curr.score, 0) / totalStudents).toFixed(1) 
+  const avgPercent = totalStudents > 0 
+    ? (studentsData.reduce((acc, curr) => acc + curr.percent, 0) / totalStudents).toFixed(1) 
     : 0;
-  const passCount = studentsData.filter(s => s.score >= 60).length;
+  const passCount = studentsData.filter(s => s.percent >= KKM).length;
   const passPercentage = totalStudents > 0 
     ? Math.round((passCount / totalStudents) * 100) 
     : 0;
-  const remedialCount = studentsData.filter(s => s.score < 60).length;
+  const remedialCount = studentsData.filter(s => s.percent < KKM).length;
 
   // ------------------------------------------------------------------
   // 2. FITUR EKSPOR DATA KE EXCEL (.CSV dengan UTF-8 BOM)
@@ -171,9 +203,9 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
     }
 
     // Format Header & Baris Spreadsheet
-    const headers = "No,Nama Siswa,Email,Kelas,Skor Kuis (Pts),Progres Materi (%),Status Evaluasi,Terakhir Akses\n";
+    const headers = "No,Nama Siswa,Email,Kelas,Nilai Kuis (%),Poin Game (Pts),Progres Materi (%),Predikat,Terakhir Akses\n";
     const rows = filteredStudents.map((s, idx) => 
-      `${idx + 1},"${s.name}","${s.email}","${s.class}",${s.score},${s.progress}%,"${s.status}","${s.lastActivity}"`
+      `${idx + 1},"${s.name}","${s.email}","${s.class}",${formatPercent(s.percent)},${s.gamePoints},${s.progress}%,"${s.status}","${s.lastActivity}"`
     ).join("\n");
 
     // Menambahkan BOM \uFEFF agar huruf/karakter terbaca rapi di Microsoft Excel
@@ -288,10 +320,27 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
     setActionNotice({ type: 'success', text: `Siswa "${randomName}" berhasil ditambahkan secara real-time!` });
   };
 
+  // Keyboard listener: Escape untuk menutup dialog
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, handleClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/65 backdrop-blur-sm animate-fadeIn">
+    <div 
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="teacher-portal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/65 backdrop-blur-sm animate-fadeIn"
+    >
       
       {/* Container Utama Dialog Portal Guru */}
       <div 
@@ -308,14 +357,14 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
 
         {/* Tombol Tutup */}
         <button 
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute top-4 right-4 p-2 rounded-full text-[#667436] hover:bg-[#667436]/15 transition-colors cursor-pointer z-20"
           aria-label="Tutup Portal Guru"
         >
           <X className="w-5 h-5" />
         </button>
 
-        {!isLoggedIn ? (
+        {role !== 'guru' ? (
           /* ========================================================
              FORM LOGIN GURU (HANYA EMAIL & SANDI SAJA)
              ======================================================== */
@@ -330,7 +379,7 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
               </div>
 
               <div>
-                <h3 className="text-2xl sm:text-3xl font-extrabold text-white font-heading tracking-wide">
+                <h3 id="teacher-portal-title" className="text-2xl sm:text-3xl font-extrabold text-white font-heading tracking-wide">
                   Login Guru
                 </h3>
                 <p className="text-xs text-emerald-100/80 mt-1 max-w-xs mx-auto">
@@ -370,13 +419,12 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                   <Lock className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-black/20 text-[11px] text-emerald-100/90 text-center border border-white/10">
-                  <span>Akun Guru: </span>
-                  <strong className="text-white">guru.kimia@hydrocarbedu.id</strong>
-                  <span className="mx-1">•</span>
-                  <span>Sandi: </span>
-                  <strong className="text-white">guru12345</strong>
-                </div>
+                {import.meta.env.DEV && (
+                  <div className="p-2.5 rounded-xl bg-black/20 text-[11px] text-emerald-100/90 text-center border border-white/10">
+                    <span>Akun Guru (Pengujian Dev): </span>
+                    <strong className="text-white">guru.kimia@hydrocarbedu.id</strong>
+                  </div>
+                )}
 
                 <div className="pt-1">
                   <button
@@ -388,17 +436,6 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                   </button>
                 </div>
               </form>
-            </div>
-
-            <div className="mt-4">
-              <button
-                type="button"
-                onClick={handleDemoTeacherLogin}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold text-[#667436] bg-white border border-[#667436]/40 hover:bg-stone-50 shadow-sm cursor-pointer transition-all"
-              >
-                <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                <span>Masuk Cepat Sebagai Guru Demo (1-Klik)</span>
-              </button>
             </div>
 
           </div>
@@ -431,16 +468,18 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                 </div>
               </div>
 
-              {/* Tombol Logout & Tambah Simulasi */}
+              {/* Tombol Logout & Tambah Simulasi (Khusus Dev) */}
               <div className="flex items-center gap-2">
-                <button
-                  onClick={handleAddSampleStudent}
-                  className="py-2 px-3 rounded-xl font-heading font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-                  title="Simulasikan Siswa Baru Masuk Real-Time"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>+ Simulasi Siswa</span>
-                </button>
+                {import.meta.env.DEV && (
+                  <button
+                    onClick={handleAddSampleStudent}
+                    className="py-2 px-3 rounded-xl font-heading font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                    title="Simulasikan Siswa Baru Masuk Real-Time (Khusus Development)"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>+ Simulasi Siswa</span>
+                  </button>
+                )}
 
                 <button
                   onClick={handleTeacherLogout}
@@ -491,10 +530,10 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                   <Trophy className="w-4 h-4 text-amber-600" />
                 </div>
                 <div className="text-2xl font-extrabold text-[#667436] font-heading mt-1">
-                  {avgScore} <span className="text-xs font-normal text-stone-500">/ 100</span>
+                  {avgPercent}%
                 </div>
                 <div className="text-[11px] text-stone-500 mt-1">
-                  {totalStudents > 0 ? `${totalStudents} nilai terakumulasi` : 'Belum ada data nilai'}
+                  {totalStudents > 0 ? `${totalStudents} siswa dinilai` : 'Belum ada data nilai'}
                 </div>
               </div>
 
@@ -507,7 +546,7 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                   {passPercentage}%
                 </div>
                 <div className="text-[11px] text-stone-500 mt-1">
-                  Target KKM: 60 Pts
+                  Target KKM: {KKM}%
                 </div>
               </div>
 
@@ -520,7 +559,7 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                   {remedialCount} <span className="text-xs font-normal text-stone-500">Siswa</span>
                 </div>
                 <div className="text-[11px] text-rose-600 mt-1">
-                  Nilai di bawah 60
+                  Nilai di bawah KKM ({KKM}%)
                 </div>
               </div>
             </div>
@@ -598,9 +637,10 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                       <th className="py-2.5 px-3 rounded-l-lg">No</th>
                       <th className="py-2.5 px-3">Nama Siswa</th>
                       <th className="py-2.5 px-3">Kelas</th>
-                      <th className="py-2.5 px-3">Skor Kuis</th>
+                      <th className="py-2.5 px-3">Nilai Kuis</th>
+                      <th className="py-2.5 px-3">Poin Game</th>
                       <th className="py-2.5 px-3">Progres Modul</th>
-                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3">Predikat</th>
                       <th className="py-2.5 px-3">Aktivitas</th>
                       <th className="py-2.5 px-3 text-center rounded-r-lg">Aksi</th>
                     </tr>
@@ -616,7 +656,10 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                           </td>
                           <td className="py-2.5 px-3 font-semibold text-stone-600">{student.class}</td>
                           <td className="py-2.5 px-3">
-                            <span className="font-mono font-bold text-[#667436] text-sm">{student.score}</span>
+                            <span className="font-mono font-bold text-stone-900 text-sm">{formatPercent(student.percent)}</span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="font-mono font-bold text-[#667436] text-sm">{student.gamePoints}</span>
                             <span className="text-[10px] text-stone-400"> Pts</span>
                           </td>
                           <td className="py-2.5 px-3">
@@ -634,7 +677,7 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               student.status === 'Sangat Baik'
                                 ? 'bg-emerald-100 text-emerald-800'
-                                : student.status === 'Tuntas'
+                                : student.status === 'Baik'
                                 ? 'bg-blue-100 text-blue-800'
                                 : 'bg-rose-100 text-rose-800'
                             }`}>

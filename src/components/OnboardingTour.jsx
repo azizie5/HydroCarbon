@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { safeStorage } from '../utils/safeStorage';
 import {
   X,
   ArrowRight,
@@ -130,22 +131,47 @@ const TOUR_STEPS = [
 export default function OnboardingTour({ onComplete }) {
   const [currentStep, setCurrentStep] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
+  const lastActiveElementRef = useRef(null);
 
-  // Cek localStorage: tampilkan tour hanya untuk pengguna baru
+  // Cek safeStorage: tampilkan tour hanya untuk pengguna baru
   useEffect(() => {
-    const hasSeenTour = localStorage.getItem('hydrocarb_tour_done');
+    const hasSeenTour = safeStorage.getItem('hydrocarb_tour_done');
     if (!hasSeenTour) {
       // Tunda sedikit agar panel login sempat tampil lebih dulu
-      const timer = setTimeout(() => setIsVisible(true), 2200);
+      const timer = setTimeout(() => {
+        lastActiveElementRef.current = document.activeElement;
+        setIsVisible(true);
+      }, 2200);
       return () => clearTimeout(timer);
     }
   }, []);
 
   const handleComplete = useCallback(() => {
-    localStorage.setItem('hydrocarb_tour_done', '1');
+    safeStorage.setItem('hydrocarb_tour_done', '1');
     setIsVisible(false);
     if (onComplete) onComplete();
+    if (lastActiveElementRef.current && typeof lastActiveElementRef.current.focus === 'function') {
+      setTimeout(() => {
+        try {
+          lastActiveElementRef.current?.focus();
+        } catch {
+          // ignore
+        }
+      }, 50);
+    }
   }, [onComplete]);
+
+  // Listener keyboard Escape untuk menutup tur
+  useEffect(() => {
+    if (!isVisible) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        handleComplete();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isVisible, handleComplete]);
 
   const handleNext = () => {
     if (currentStep < TOUR_STEPS.length - 1) {
@@ -170,6 +196,9 @@ export default function OnboardingTour({ onComplete }) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tour-dialog-title"
       className="fixed inset-0 z-[200] flex items-center justify-center p-4"
       style={{ backgroundColor: 'rgba(15, 25, 15, 0.72)', backdropFilter: 'blur(4px)' }}
       onClick={(e) => { if (e.target === e.currentTarget) handleSkip(); }}
@@ -210,7 +239,7 @@ export default function OnboardingTour({ onComplete }) {
               {step.emoji}
             </div>
             <div>
-              <h2 className="text-lg sm:text-xl font-extrabold text-white font-heading leading-tight">
+              <h2 id="tour-dialog-title" className="text-lg sm:text-xl font-extrabold text-white font-heading leading-tight">
                 {step.title}
               </h2>
             </div>

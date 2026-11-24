@@ -1,4 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { 
+  signInStudent, 
+  registerStudent, 
+  signInTeacher 
+} from '../lib/auth';
 import { 
   auth, 
   db 
@@ -48,6 +53,40 @@ export default function InitialLoginPanel({
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
+  // Simpan elemen pemicu untuk mengembalikan fokus saat dialog ditutup
+  const lastActiveElementRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      lastActiveElementRef.current = document.activeElement;
+    }
+  }, [isOpen]);
+
+  const handleClose = useCallback(() => {
+    onClose();
+    if (lastActiveElementRef.current && typeof lastActiveElementRef.current.focus === 'function') {
+      setTimeout(() => {
+        try {
+          lastActiveElementRef.current?.focus();
+        } catch {
+          // ignore
+        }
+      }, 50);
+    }
+  }, [onClose]);
+
+  // Keyboard Escape listener untuk menutup dialog
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, handleClose]);
+
   if (!isOpen) return null;
 
   // 1. Handle Submit Login / Register Siswa
@@ -59,41 +98,14 @@ export default function InitialLoginPanel({
 
     try {
       if (studentMode === 'login') {
-        const userCredential = await signInWithEmailAndPassword(auth, studentEmail, studentPassword);
-        // Catat akses masuk siswa ke Firestore secara real-time
-        try {
-          await setDoc(doc(db, 'users', userCredential.user.uid), {
-            fullName: userCredential.user.displayName || studentEmail.split('@')[0],
-            email: userCredential.user.email,
-            class: 'XI-MIPA-1',
-            role: 'siswa',
-            updatedAt: new Date().toISOString()
-          }, { merge: true });
-        } catch (e) { console.warn(e); }
-
+        const userCredential = await signInStudent(studentEmail, studentPassword);
         setSuccessMessage('Berhasil masuk sebagai Siswa! Menyiapkan materi...');
         setTimeout(() => {
           onClose();
           if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
         }, 700);
       } else {
-        const userCredential = await createUserWithEmailAndPassword(auth, studentEmail, studentPassword);
-        if (studentName.trim()) {
-          await updateProfile(userCredential.user, { displayName: studentName.trim() });
-        }
-        // Inisialisasi dokumen siswa di Firestore
-        try {
-          await setDoc(doc(db, 'users', userCredential.user.uid), {
-            fullName: studentName.trim() || studentEmail.split('@')[0],
-            email: userCredential.user.email,
-            class: 'XI-MIPA-1',
-            totalScore: 0,
-            materiProgress: 0,
-            role: 'siswa',
-            updatedAt: new Date().toISOString()
-          }, { merge: true });
-        } catch (e) { console.warn(e); }
-
+        const userCredential = await registerStudent(studentEmail, studentPassword, studentName);
         setSuccessMessage('Akun Siswa berhasil didaftarkan!');
         setTimeout(() => {
           onClose();
@@ -101,41 +113,31 @@ export default function InitialLoginPanel({
         }, 700);
       }
     } catch (err) {
-      console.error("Student Auth Error:", err);
-      let msg = "Gagal masuk. Periksa kembali email dan kata sandi.";
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
-        msg = "Email atau kata sandi siswa tidak sesuai.";
-      } else if (err.code === 'auth/email-already-in-use') {
-        msg = "Email ini sudah terdaftar. Silakan login.";
-      } else if (err.code === 'auth/weak-password') {
-        msg = "Kata sandi terlalu pendek (minimal 6 karakter).";
-      }
-      setErrorMessage(msg);
+      setErrorMessage(err.message || 'Gagal masuk. Periksa kembali email dan kata sandi.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  // 2. Handle Submit Login Guru (Hanya Email & Sandi)
-  const handleTeacherSubmit = (e) => {
+  // 2. Handle Submit Login Guru (Verifikasi Nyata ke Firebase Auth & Dokumen teachers/{uid})
+  const handleTeacherSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage('');
     setSuccessMessage('');
 
-    setTimeout(() => {
-      // Validasi email guru & sandi (minimal 6 karakter)
-      if (teacherEmail.includes('@') && teacherPassword.length >= 6) {
-        setSuccessMessage('Berhasil masuk Portal Guru! Membuka Dashboard Kelas...');
-        setTimeout(() => {
-          onClose();
-          if (onTeacherLoginSuccess) onTeacherLoginSuccess({ email: teacherEmail });
-        }, 600);
-      } else {
-        setErrorMessage('Email atau sandi guru tidak sesuai (kata sandi minimal 6 karakter).');
-      }
+    try {
+      const result = await signInTeacher(teacherEmail, teacherPassword);
+      setSuccessMessage('Berhasil masuk Portal Guru! Membuka Dashboard Kelas...');
+      setTimeout(() => {
+        onClose();
+        if (onTeacherLoginSuccess) onTeacherLoginSuccess(result.user);
+      }, 600);
+    } catch (err) {
+      setErrorMessage(err.message || 'Email atau sandi guru tidak sesuai.');
+    } finally {
       setIsLoading(false);
-    }, 500);
+    }
   };
 
   // 3. Masuk Cepat Demo Siswa (1-Klik)
@@ -192,7 +194,12 @@ export default function InitialLoginPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/70 backdrop-blur-md animate-fadeIn">
+    <div 
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="initial-login-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/70 backdrop-blur-md animate-fadeIn"
+    >
       
       {/* Container Utama Berlatar Krem Pastel (#FFFDD0) */}
       <div 
@@ -212,7 +219,7 @@ export default function InitialLoginPanel({
 
         {/* Tombol Tutup Panel di Pojok Kanan Atas */}
         <button 
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute top-3.5 right-3.5 p-2 rounded-full text-[#667436] hover:bg-[#667436]/15 transition-colors cursor-pointer z-20"
           aria-label="Tutup dan Eksplorasi"
           title="Tutup dan Jelajahi Website"
@@ -440,42 +447,46 @@ export default function InitialLoginPanel({
                 </div>
               </form>
 
-              {/* Keterangan Akun Demo Guru */}
-              <div className="pt-2 text-[11px] text-emerald-100/80">
-                Demo Guru: <span className="text-white font-semibold">guru.kimia@hydrocarbedu.id</span> / <span className="text-white font-semibold">guru12345</span>
-              </div>
+              {/* Keterangan Akun Demo Guru (Khusus Development) */}
+              {import.meta.env.DEV && (
+                <div className="pt-2 text-[11px] text-emerald-100/80">
+                  Demo Guru: <span className="text-white font-semibold">guru.kimia@hydrocarbedu.id</span> / <span className="text-white font-semibold">guru12345</span>
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Pilihan Cepat 1-Klik Masuk Demo */}
-        <div className="mt-3.5 flex items-center justify-center gap-2">
-          {activeRole === 'siswa' ? (
-            <button
-              type="button"
-              onClick={handleQuickDemoStudent}
-              className="text-xs font-bold text-[#667436] hover:underline flex items-center gap-1.5 bg-white/70 px-3.5 py-1.5 rounded-full border border-[#667436]/30 shadow-xs cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Masuk Cepat Sebagai Siswa Demo (1-Klik)</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleQuickDemoTeacher}
-              className="text-xs font-bold text-[#667436] hover:underline flex items-center gap-1.5 bg-white/70 px-3.5 py-1.5 rounded-full border border-[#667436]/30 shadow-xs cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Masuk Cepat Sebagai Guru Demo (1-Klik)</span>
-            </button>
-          )}
-        </div>
+        {/* Pilihan Cepat 1-Klik Masuk Demo (Khusus Development) */}
+        {import.meta.env.DEV && (
+          <div className="mt-3.5 flex items-center justify-center gap-2">
+            {activeRole === 'siswa' ? (
+              <button
+                type="button"
+                onClick={handleQuickDemoStudent}
+                className="text-xs font-bold text-[#667436] hover:underline flex items-center gap-1.5 bg-white/70 px-3.5 py-1.5 rounded-full border border-[#667436]/30 shadow-xs cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Masuk Cepat Sebagai Siswa Demo (1-Klik)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleQuickDemoTeacher}
+                className="text-xs font-bold text-[#667436] hover:underline flex items-center gap-1.5 bg-white/70 px-3.5 py-1.5 rounded-full border border-[#667436]/30 shadow-xs cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Masuk Cepat Sebagai Guru Demo (1-Klik)</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Tombol Lanjutkan Tanpa Login (Mode Tamu / Eksplorasi) */}
         <div className="mt-3 pt-3 border-t border-[#667436]/20 text-center">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="text-xs font-bold text-stone-600 hover:text-stone-900 inline-flex items-center gap-1.5 transition-colors cursor-pointer group"
           >
             <Compass className="w-3.5 h-3.5 text-emerald-700 group-hover:rotate-45 transition-transform" />

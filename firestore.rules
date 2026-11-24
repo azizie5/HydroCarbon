@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Verifikasi apakah pengguna terautentikasi
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Verifikasi apakah akun adalah guru (terdaftar di koleksi teachers)
+    function isTeacher() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+    }
+
+    // Verifikasi apakah pengguna adalah pemilik data
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Koleksi users: data profil siswa dan rekap penilaian
+    match /users/{userId} {
+      // Siswa dapat membaca dan memperbarui profil mereka sendiri;
+      // Guru dapat membaca dan mengelola data seluruh siswa untuk penilaian kelas
+      allow read: if isOwner(userId) || isTeacher();
+      allow write: if isOwner(userId) || isTeacher();
+
+      // Subkoleksi attempts: riwayat pengerjaan kuis siswa
+      match /attempts/{attemptId} {
+        allow read: if isOwner(userId) || isTeacher();
+        allow write: if isOwner(userId);
+      }
+    }
+
+    // Koleksi teachers: dokumen verifikasi guru pendidik
+    match /teachers/{teacherId} {
+      // Pengguna yang login dapat memeriksa status pendidik
+      allow read: if isAuthenticated();
+      // Akun guru hanya boleh dibuat dan diubah melalui Firebase Console
+      allow write: if false;
+    }
+  }
+}

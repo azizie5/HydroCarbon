@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { MOLECULES_3D } from '../data/hydrocarbonData';
-import { 
-  RotateCw, 
-  Eye, 
-  Sparkles, 
-  ZoomIn, 
-  ZoomOut, 
-  ExternalLink, 
+import { isWebGLAvailable } from '../utils/webglSupport';
+import MoleculeFallback from './MoleculeFallback';
+import {
+  RotateCw,
+  Eye,
+  Sparkles,
+  ZoomIn,
+  ZoomOut,
+  ExternalLink,
   Info,
   Compass
 } from 'lucide-react';
@@ -19,6 +21,10 @@ export default function MoleculeLab() {
   const [renderStyle, setRenderStyle] = useState("ball-and-stick"); // "ball-and-stick" | "spacefill" | "wireframe"
   const [isRotating, setIsRotating] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
+
+  // Status dukungan & keandalan WebGL
+  const webglSupported = isWebGLAvailable();
+  const [webglError, setWebglError] = useState(false);
 
   const selectedMolecule = MOLECULES_3D.find(m => m.id === selectedMoleculeId) || MOLECULES_3D[0];
 
@@ -193,9 +199,32 @@ export default function MoleculeLab() {
   useEffect(() => {
     if (viewMode !== "3d-native" || !mountRef.current) return;
 
+    // Cek dukungan WebGL sebelum menginisialisasi
+    if (!webglSupported) {
+      return;
+    }
+
     const container = mountRef.current;
     const initialWidth = container.clientWidth || 600;
     const initialHeight = container.clientHeight || 480;
+
+    let renderer = null;
+    let domElement = null;
+
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      if (!renderer || !renderer.domElement) {
+        throw new Error("Gagal menginisialisasi konteks WebGL Three.js");
+      }
+      renderer.setSize(initialWidth, initialHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      rendererRef.current = renderer;
+      domElement = renderer.domElement;
+    } catch (err) {
+      console.warn("Inisialisasi THREE.WebGLRenderer gagal:", err);
+      queueMicrotask(() => setWebglError(true));
+      return;
+    }
 
     // Scene
     const scene = new THREE.Scene();
@@ -208,14 +237,8 @@ export default function MoleculeLab() {
     camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
 
-    // Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-    renderer.setSize(initialWidth, initialHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    rendererRef.current = renderer;
-
     container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+    container.appendChild(domElement);
 
     // Lighting
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
@@ -312,7 +335,6 @@ export default function MoleculeLab() {
       isMouseDownRef.current = false;
     };
 
-    const domElement = renderer.domElement;
     domElement.addEventListener('mousedown', handleMouseDown);
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
@@ -323,19 +345,32 @@ export default function MoleculeLab() {
     window.addEventListener('resize', updateSize);
 
     return () => {
-      cancelAnimationFrame(reqAnimationIdRef.current);
+      if (reqAnimationIdRef.current) {
+        cancelAnimationFrame(reqAnimationIdRef.current);
+      }
       resizeObserver.disconnect();
       window.removeEventListener('resize', updateSize);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
-      domElement.removeEventListener('mousedown', handleMouseDown);
-      domElement.removeEventListener('wheel', handleWheel);
-      domElement.removeEventListener('touchstart', handleTouchStart);
-      domElement.removeEventListener('touchmove', handleTouchMove);
-      domElement.removeEventListener('touchend', handleTouchEnd);
-      renderer.dispose();
+      if (domElement) {
+        domElement.removeEventListener('mousedown', handleMouseDown);
+        domElement.removeEventListener('wheel', handleWheel);
+        domElement.removeEventListener('touchstart', handleTouchStart);
+        domElement.removeEventListener('touchmove', handleTouchMove);
+        domElement.removeEventListener('touchend', handleTouchEnd);
+      }
+      if (renderer) {
+        renderer.dispose();
+        if (renderer.domElement && renderer.domElement.parentNode) {
+          renderer.domElement.parentNode.removeChild(renderer.domElement);
+        }
+      }
+      rendererRef.current = null;
+      sceneRef.current = null;
+      cameraRef.current = null;
+      moleculeGroupRef.current = null;
     };
-  }, [viewMode]);
+  }, [viewMode, webglSupported]);
 
   // Re-build molecule geometry whenever molecule or renderStyle changes
   useEffect(() => {
@@ -376,10 +411,10 @@ export default function MoleculeLab() {
 
       {/* Lab Container Card */}
       <div className="bg-white/90 backdrop-blur-md rounded-3xl border border-stone-200/80 shadow-xl overflow-hidden">
-        
+
         {/* Top Control Bar: Molecule Selector & Mode Switching */}
         <div className="p-4 sm:p-5 border-b border-stone-200 bg-[#FAF7F2] flex flex-wrap items-center justify-between gap-4">
-          
+
           {/* Molecule Selection Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 sm:pb-0 w-full lg:w-auto scrollbar-none">
             {MOLECULES_3D.map((m) => {
@@ -388,11 +423,10 @@ export default function MoleculeLab() {
                 <button
                   key={m.id}
                   onClick={() => setSelectedMoleculeId(m.id)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer ${
-                    isActive 
-                      ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20" 
-                      : "bg-white text-stone-700 hover:bg-emerald-50 hover:text-emerald-800 border border-stone-200/70"
-                  }`}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer ${isActive
+                    ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
+                    : "bg-white text-stone-700 hover:bg-emerald-50 hover:text-emerald-800 border border-stone-200/70"
+                    }`}
                 >
                   {m.name} <span className="opacity-80 font-normal">({m.formula})</span>
                 </button>
@@ -404,21 +438,19 @@ export default function MoleculeLab() {
           <div className="flex items-center gap-1.5 bg-stone-200/60 p-1 rounded-xl text-xs font-medium ml-auto">
             <button
               onClick={() => setViewMode("3d-native")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                viewMode === "3d-native"
-                  ? "bg-white text-emerald-800 shadow-sm font-semibold"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${viewMode === "3d-native"
+                ? "bg-white text-emerald-800 shadow-sm font-semibold"
+                : "text-stone-600 hover:text-stone-900"
+                }`}
             >
               WebGL 3D Studio
             </button>
             <button
               onClick={() => setViewMode("molview")}
-              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
-                viewMode === "molview"
-                  ? "bg-white text-emerald-800 shadow-sm font-semibold"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${viewMode === "molview"
+                ? "bg-white text-emerald-800 shadow-sm font-semibold"
+                : "text-stone-600 hover:text-stone-900"
+                }`}
             >
               MolView Embed
               <ExternalLink className="w-3 h-3 text-stone-400" />
@@ -428,10 +460,10 @@ export default function MoleculeLab() {
 
         {/* Main Work Area: 3D Canvas / MolView Viewport + Sidebar Details */}
         <div className="grid grid-cols-1 lg:grid-cols-12 min-h-125">
-          
+
           {/* 3D Visualizer Viewport (8 Columns) */}
           <div className="lg:col-span-8 relative bg-linear-to-b from-[#FAF8F5] to-[#F3EFE6] border-b lg:border-b-0 lg:border-r border-stone-200 flex flex-col justify-between">
-            
+
             {/* Viewport Top Overlay: Legend and Status */}
             <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
               <div className="bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-stone-200/70 shadow-sm text-xs font-medium text-stone-700 flex items-center gap-3 pointer-events-auto">
@@ -459,11 +491,10 @@ export default function MoleculeLab() {
                 <button
                   onClick={() => setIsRotating(!isRotating)}
                   title={isRotating ? "Jeda Rotasi Otomatis" : "Mulai Rotasi Otomatis"}
-                  className={`p-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                    isRotating 
-                      ? "bg-emerald-100 text-emerald-800" 
-                      : "text-stone-600 hover:bg-stone-100"
-                  }`}
+                  className={`p-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${isRotating
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "text-stone-600 hover:bg-stone-100"
+                    }`}
                 >
                   <RotateCw className={`w-4 h-4 ${isRotating ? "animate-spin" : ""}`} />
                 </button>
@@ -503,11 +534,10 @@ export default function MoleculeLab() {
                 <button
                   onClick={() => setShowLabels(!showLabels)}
                   title={showLabels ? "Sembunyikan Label Atom" : "Tampilkan Label Atom"}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition-all cursor-pointer ${
-                    showLabels
-                      ? "bg-emerald-600 text-white"
-                      : "text-stone-600 hover:bg-stone-100"
-                  }`}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition-all cursor-pointer ${showLabels
+                    ? "bg-emerald-600 text-white"
+                    : "text-stone-600 hover:bg-stone-100"
+                    }`}
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>Label</span>
@@ -517,10 +547,16 @@ export default function MoleculeLab() {
 
             {/* Viewport Render Container */}
             {viewMode === "3d-native" ? (
-              <div 
-                ref={mountRef} 
-                className="w-full h-112.5 sm:h-130 cursor-grab active:cursor-grabbing outline-none flex items-center justify-center"
-              />
+              !webglSupported || webglError ? (
+                <div className="w-full h-112.5 sm:h-130 p-2 sm:p-4">
+                  <MoleculeFallback molecule={selectedMolecule} />
+                </div>
+              ) : (
+                <div
+                  ref={mountRef}
+                  className="w-full h-112.5 sm:h-130 cursor-grab active:cursor-grabbing outline-none flex items-center justify-center"
+                />
+              )
             ) : (
               <div className="w-full h-112.5 sm:h-130 bg-stone-100 flex flex-col relative">
                 <iframe
@@ -551,7 +587,7 @@ export default function MoleculeLab() {
           {/* Molecule Inspector & Control Panel (4 Columns) */}
           <div className="lg:col-span-4 p-5 sm:p-6 bg-white flex flex-col justify-between">
             <div className="space-y-5">
-              
+
               {/* Molecule Heading & Formula */}
               <div>
                 <div className="flex items-center justify-between">
@@ -625,11 +661,10 @@ export default function MoleculeLab() {
                       <button
                         key={style.id}
                         onClick={() => setRenderStyle(style.id)}
-                        className={`py-2 px-2 text-xs font-semibold rounded-xl border text-center transition-all cursor-pointer ${
-                          renderStyle === style.id
-                            ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                            : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
-                        }`}
+                        className={`py-2 px-2 text-xs font-semibold rounded-xl border text-center transition-all cursor-pointer ${renderStyle === style.id
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                          : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                          }`}
                       >
                         {style.label}
                       </button>
