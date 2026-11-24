@@ -8,9 +8,7 @@ import {
   onAuthStateChanged, 
   signOut, 
   updateProfile, 
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword
+  sendPasswordResetEmail
 } from 'firebase/auth';
 import { 
   doc, 
@@ -18,6 +16,8 @@ import {
   setDoc, 
   updateDoc 
 } from 'firebase/firestore';
+import { withTimeout, signInStudent, registerStudent } from '../lib/auth';
+import * as safeStorage from '../utils/safeStorage';
 import { 
   X, 
   User, 
@@ -37,10 +37,22 @@ import {
 } from 'lucide-react';
 
 export default function ProfileModal({ isOpen, onClose }) {
-  // State Autentikasi & Data Siswa
-  const [currentUser, setCurrentUser] = useState(null);
-  const [studentStats, setStudentStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // State Autentikasi & Data Siswa dengan inisialisasi sinkron
+  const [currentUser, setCurrentUser] = useState(() => auth.currentUser);
+  const [studentStats, setStudentStats] = useState(() => {
+    if (auth.currentUser) {
+      const cached = safeStorage.getItem(`hce:profile:${auth.currentUser.uid}`);
+      if (cached) {
+        try {
+          return JSON.parse(cached);
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(() => !auth.currentUser);
 
   // Mode Tampilan: 'profile' (jika sudah login) atau 'login' / 'register' (jika belum login)
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
@@ -50,24 +62,39 @@ export default function ProfileModal({ isOpen, onClose }) {
 
   // State Modal Aksi Edit Nama & Ganti Password
   const [isEditingName, setIsEditingName] = useState(false);
-  const [newName, setNewName] = useState('');
+  const [newName, setNewName] = useState(() => auth.currentUser?.displayName || '');
   const [actionMessage, setActionMessage] = useState({ type: '', text: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // 1. Logika: Fetch / Inisialisasi Data Statistik Siswa dari Firestore
   const fetchStudentStats = async (user) => {
+    // Muat data dari cache lokal untuk respons instan
+    const cached = safeStorage.getItem(`hce:profile:${user.uid}`);
+    if (cached) {
+      try {
+        setStudentStats(JSON.parse(cached));
+        setLoading(false);
+      } catch {
+        // ignore
+      }
+    }
+
     try {
       const userDocRef = doc(db, 'users', user.uid);
-      const userDocSnap = await getDoc(userDocRef);
+      const userDocSnap = await withTimeout(getDoc(userDocRef), 2000, null);
 
-      if (userDocSnap.exists()) {
-        setStudentStats(userDocSnap.data());
+      if (userDocSnap && userDocSnap.exists()) {
+        const data = userDocSnap.data();
+        setStudentStats(data);
+        safeStorage.setItem(`hce:profile:${user.uid}`, JSON.stringify(data));
       } else {
         // Data inisialisasi default jika dokumen siswa baru dibuat
         const initialData = {
           fullName: user.displayName || 'Siswa Kimia',
           email: user.email,
           totalScore: 520,
+          gamePoints: 520,
+          percent: 65,
           materiProgress: 75,
           badge: 'Peneliti Hidrokarbon Muda',
           level: 2,
@@ -76,16 +103,19 @@ export default function ProfileModal({ isOpen, onClose }) {
           formulaMastered: 'Alkana & Alkena',
           updatedAt: new Date().toISOString()
         };
-        await setDoc(userDocRef, initialData);
+        withTimeout(setDoc(userDocRef, initialData, { merge: true }), 1500, null).catch(() => {});
         setStudentStats(initialData);
+        safeStorage.setItem(`hce:profile:${user.uid}`, JSON.stringify(initialData));
       }
     } catch (error) {
       console.warn("Firestore fetch notice (menggunakan data profil lokal):", error);
       // Fallback data jika Firestore offline / rules belum dibuka
-      setStudentStats({
+      setStudentStats((prev) => prev || {
         fullName: user.displayName || 'Siswa Kimia',
         email: user.email,
         totalScore: 520,
+        gamePoints: 520,
+        percent: 65,
         materiProgress: 75,
         badge: 'Peneliti Hidrokarbon Muda',
         level: 2,
@@ -93,13 +123,14 @@ export default function ProfileModal({ isOpen, onClose }) {
         streak: 3,
         formulaMastered: 'Alkana & Alkena'
       });
+    } finally {
+      setLoading(false);
     }
   };
 
   // 2. Logika: Memeriksa Sesi Pengguna (onAuthStateChanged)
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setLoading(true);
       if (user) {
         setCurrentUser(user);
         setNewName(user.displayName || '');
@@ -108,8 +139,8 @@ export default function ProfileModal({ isOpen, onClose }) {
         // Membersihkan sesi dan antarmuka saat logout
         setCurrentUser(null);
         setStudentStats(null);
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => unsubscribe();
@@ -123,28 +154,16 @@ export default function ProfileModal({ isOpen, onClose }) {
 
     try {
       if (authMode === 'login') {
-        await signInWithEmailAndPassword(auth, emailInput, passwordInput);
+        await signInStudent(emailInput, passwordInput);
         setActionMessage({ type: 'success', text: 'Berhasil login! Selamat datang kembali.' });
       } else {
-        const userCred = await createUserWithEmailAndPassword(auth, emailInput, passwordInput);
-        if (nameInput.trim()) {
-          await updateProfile(userCred.user, { displayName: nameInput.trim() });
-        }
+        await registerStudent(emailInput, passwordInput, nameInput.trim());
         setActionMessage({ type: 'success', text: 'Akun berhasil dibuat!' });
       }
       setEmailInput('');
       setPasswordInput('');
     } catch (err) {
-      console.error(err);
-      let errMsg = "Terjadi kesalahan autentikasi.";
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
-        errMsg = "Email atau password yang Anda masukkan salah.";
-      } else if (err.code === 'auth/email-already-in-use') {
-        errMsg = "Email ini sudah terdaftar. Silakan login.";
-      } else if (err.code === 'auth/weak-password') {
-        errMsg = "Password terlalu lemah (minimal 6 karakter).";
-      }
-      setActionMessage({ type: 'error', text: errMsg });
+      setActionMessage({ type: 'error', text: err.message || "Terjadi kesalahan autentikasi." });
     } finally {
       setIsSubmitting(false);
     }

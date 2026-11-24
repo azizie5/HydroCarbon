@@ -1,0 +1,60 @@
+{
+    "topic": "Hidrokarbon",
+    "learningResources": [
+        {
+            "id": "ref-1",
+            "category": "Buku Teks Utama",
+            "title": "Organic Chemistry (10th ed.)",
+            "author": "McMurry, J.",
+            "year": 2023,
+            "publisher": "OpenStax",
+            "url": "https://openstax.org/details/books/organic-chemistry",
+            "citation_apa": "McMurry, J. (2023). Organic chemistry (10th ed.). OpenStax. https://openstax.org/details/books/organic-chemistry",
+            "relevance": "Hibridisasi karbon (sp3, sp2, sp), tata nama IUPAC, dan mekanisme reaksi adisi."
+        },
+        {
+            "id": "ref-2",
+            "category": "Buku Teks Pengantar",
+            "title": "Chemistry (14th ed.)",
+            "author": "Chang, R., & Overby, J.",
+            "year": 2022,
+            "publisher": "McGraw-Hill Education",
+            "url": null,
+            "citation_apa": "Chang, R., & Overby, J. (2022). Chemistry (14th ed.). McGraw-Hill Education.",
+            "relevance": "Sifat fisik hidrokarbon, destilasi bertingkat minyak bumi, dan bilangan oktan."
+        },
+        {
+            "id": "ref-3",
+            "category": "Kurikulum Nasional",
+            "title": "Kimia untuk SMA/MA Kelas XI",
+            "author": "Partana, C. F., & Wiyarsi, A.",
+            "year": 2022,
+            "publisher": "Kemendikbudristek",
+            "url": null,
+            "citation_apa": "Partana, C. F., & Wiyarsi, A. (2022). Kimia untuk SMA/MA kelas XI. Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi.",
+            "relevance": "Capaian pembelajaran Kurikulum Merdeka, pembakaran hidrokarbon, dan dampak lingkungan."
+        },
+        {
+            "id": "ref-4",
+            "category": "Simulasi Interaktif 3D",
+            "title": "Molecule Shapes",
+            "author": "University of Colorado Boulder",
+            "year": 2024,
+            "publisher": "PhET Interactive Simulations",
+            "url": "https://phet.colorado.edu/en/simulations/molecule-shapes",
+            "citation_apa": "University of Colorado Boulder. (2024). Molecule shapes [Simulasi interaktif]. PhET Interactive Simulations. https://phet.colorado.edu/en/simulations/molecule-shapes",
+            "relevance": "Visualisasi sudut ikatan 3D (tetrahedral, planar trigonal, linear)."
+        },
+        {
+            "id": "ref-5",
+            "category": "Basis Data Molekul",
+            "title": "PubChem Compound Summary",
+            "author": "National Center for Biotechnology Information",
+            "year": 2026,
+            "publisher": "National Library of Medicine",
+            "url": "https://pubchem.ncbi.nlm.nih.gov/",
+            "citation_apa": "National Center for Biotechnology Information. (2026). PubChem compound summary. National Library of Medicine. https://pubchem.ncbi.nlm.nih.gov/",
+            "relevance": "Validasi struktur 2D/3D, nama IUPAC resmi, dan titik didih senyawa hidrokarbon."
+        }
+    ]
+}

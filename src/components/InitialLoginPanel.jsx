@@ -1,39 +1,30 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  signInStudent, 
-  registerStudent, 
-  signInTeacher 
+import {
+  signInStudent,
+  registerStudent,
+  signInTeacher
 } from '../lib/auth';
-import { 
-  auth, 
-  db 
-} from '../firebase/config';
-import { 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  updateProfile 
-} from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
-import { 
-  X, 
-  User, 
-  Lock, 
-  GraduationCap, 
-  Atom, 
-  Sparkles, 
-  FlaskConical, 
-  ShieldCheck, 
-  Loader2, 
+import {
+  X,
+  User,
+  Lock,
+  GraduationCap,
+  Atom,
+  Sparkles,
+  FlaskConical,
+  ShieldCheck,
+  Loader2,
   ArrowRight,
   AlertCircle,
   Compass
 } from 'lucide-react';
 
-export default function InitialLoginPanel({ 
-  isOpen, 
-  onClose, 
-  onStudentLoginSuccess, 
-  onTeacherLoginSuccess 
+export default function InitialLoginPanel({
+  isOpen,
+  onClose,
+  onStudentLoginSuccess,
+  onTeacherLoginSuccess,
+  onGuestEnter
 }) {
   // Tab Peran: 'siswa' (Student) atau 'guru' (Teacher)
   const [activeRole, setActiveRole] = useState('siswa'); // 'siswa' | 'guru'
@@ -95,22 +86,17 @@ export default function InitialLoginPanel({
     setIsLoading(true);
     setErrorMessage('');
     setSuccessMessage('');
-
     try {
       if (studentMode === 'login') {
         const userCredential = await signInStudent(studentEmail, studentPassword);
-        setSuccessMessage('Berhasil masuk sebagai Siswa! Menyiapkan materi...');
-        setTimeout(() => {
-          onClose();
-          if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
-        }, 700);
+        setSuccessMessage('Berhasil masuk sebagai Siswa!');
+        onClose();
+        if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
       } else {
         const userCredential = await registerStudent(studentEmail, studentPassword, studentName);
         setSuccessMessage('Akun Siswa berhasil didaftarkan!');
-        setTimeout(() => {
-          onClose();
-          if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
-        }, 700);
+        onClose();
+        if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
       }
     } catch (err) {
       setErrorMessage(err.message || 'Gagal masuk. Periksa kembali email dan kata sandi.');
@@ -119,20 +105,17 @@ export default function InitialLoginPanel({
     }
   };
 
-  // 2. Handle Submit Login Guru (Verifikasi Nyata ke Firebase Auth & Dokumen teachers/{uid})
+  // 2. Handle Submit Login Guru
   const handleTeacherSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage('');
     setSuccessMessage('');
-
     try {
       const result = await signInTeacher(teacherEmail, teacherPassword);
       setSuccessMessage('Berhasil masuk Portal Guru! Membuka Dashboard Kelas...');
-      setTimeout(() => {
-        onClose();
-        if (onTeacherLoginSuccess) onTeacherLoginSuccess(result.user);
-      }, 600);
+      onClose();
+      if (onTeacherLoginSuccess) onTeacherLoginSuccess(result.user);
     } catch (err) {
       setErrorMessage(err.message || 'Email atau sandi guru tidak sesuai.');
     } finally {
@@ -144,69 +127,49 @@ export default function InitialLoginPanel({
   const handleQuickDemoStudent = async () => {
     setIsLoading(true);
     setErrorMessage('');
+    setSuccessMessage('Menghubungkan akun Siswa Demo...');
     try {
-      try {
-        await signInWithEmailAndPassword(auth, "siswa.kimia@hydrocarbedu.id", "kimia12345");
-      } catch {
-        const cred = await createUserWithEmailAndPassword(auth, "siswa.kimia@hydrocarbedu.id", "kimia12345");
-        await updateProfile(cred.user, { displayName: "Siswa Kimia Berbakat" });
-      }
-
-      if (auth.currentUser) {
-        try {
-          await setDoc(doc(db, 'users', auth.currentUser.uid), {
-            fullName: "Siswa Kimia Berbakat",
-            email: "siswa.kimia@hydrocarbedu.id",
-            class: "XI-MIPA-1",
-            totalScore: 85,
-            materiProgress: 80,
-            role: "siswa",
-            updatedAt: new Date().toISOString()
-          }, { merge: true });
-        } catch (e) { console.warn(e); }
-      }
-
+      const userCredential = await signInStudent("siswa.kimia@hydrocarbedu.id", "kimia12345");
       setSuccessMessage('Masuk sebagai Siswa Demo!');
-      setTimeout(() => {
-        onClose();
-        if (onStudentLoginSuccess) onStudentLoginSuccess({ displayName: "Siswa Kimia Berbakat" });
-      }, 500);
-    } catch (err) {
-      console.warn("Fallback demo student:", err);
       onClose();
-      if (onStudentLoginSuccess) onStudentLoginSuccess({ displayName: "Siswa Kimia Berbakat" });
+      if (onStudentLoginSuccess) onStudentLoginSuccess(userCredential.user);
+    } catch (err) {
+      setErrorMessage(err.message || 'Gagal masuk sebagai Siswa Demo.');
     } finally {
       setIsLoading(false);
     }
   };
 
   // 4. Masuk Cepat Demo Guru (1-Klik)
-  const handleQuickDemoTeacher = () => {
-    setTeacherEmail('guru.kimia@hydrocarbedu.id');
-    setTeacherPassword('guru12345');
+  const handleQuickDemoTeacher = async () => {
     setIsLoading(true);
-    setSuccessMessage('Masuk sebagai Guru Demo (Dra. Fatichatun N.)');
-    setTimeout(() => {
-      setIsLoading(false);
+    setErrorMessage('');
+    setSuccessMessage('Menghubungkan akun Guru Demo...');
+    try {
+      const result = await signInTeacher('guru.kimia@hydrocarbedu.id', 'guru12345');
+      setSuccessMessage('Masuk sebagai Guru Demo (Dra. Fatichatun N.)');
       onClose();
-      if (onTeacherLoginSuccess) onTeacherLoginSuccess({ email: 'guru.kimia@hydrocarbedu.id' });
-    }, 500);
+      if (onTeacherLoginSuccess) onTeacherLoginSuccess(result.user);
+    } catch (err) {
+      setErrorMessage(err.message || 'Gagal masuk sebagai Guru Demo.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
-    <div 
+    <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="initial-login-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/70 backdrop-blur-md animate-fadeIn"
     >
-      
-      {/* Container Utama Berlatar Krem Pastel (#FFFDD0) */}
-      <div 
+      {/* Container Utama */}
+      <div
         className="relative w-full max-w-md sm:max-w-lg rounded-3xl p-5 sm:p-7 shadow-2xl border-4 border-[#667436]/40 overflow-hidden"
-        style={{ backgroundColor: '#FFFDD0' }} // Palet Krem Pastel Sesuai Instruksi
+        style={{ backgroundColor: '#FFFDD0' }}
       >
-        {/* Dekorasi Visual Partikel Kimia & Kilau Bintang */}
+        {/* Dekorasi Visual */}
         <div className="absolute top-2 left-3 text-[#667436]/25 pointer-events-none select-none">
           <Atom className="w-12 h-12" />
         </div>
@@ -217,8 +180,8 @@ export default function InitialLoginPanel({
           <FlaskConical className="w-10 h-10" />
         </div>
 
-        {/* Tombol Tutup Panel di Pojok Kanan Atas */}
-        <button 
+        {/* Tombol Tutup */}
+        <button
           onClick={handleClose}
           className="absolute top-3.5 right-3.5 p-2 rounded-full text-[#667436] hover:bg-[#667436]/15 transition-colors cursor-pointer z-20"
           aria-label="Tutup dan Eksplorasi"
@@ -227,12 +190,19 @@ export default function InitialLoginPanel({
           <X className="w-5 h-5" />
         </button>
 
-        {/* Sapaan Header Platform */}
+        {/* Header */}
         <div className="text-center mb-4">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-[#667436]/15 text-[#667436] border border-[#667436]/30 mb-2">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Selamat Datang di HydrocarbonEdu</span>
           </div>
+          <button
+            type="button"
+            onClick={onGuestEnter}
+            className="mt-3 w-full py-2.5 px-4 rounded-full bg-stone-100 text-stone-800 hover:bg-stone-200 font-heading font-bold text-sm"
+          >
+            Masuk sebagai Tamu
+          </button>
           <h2 className="text-xl sm:text-2xl font-extrabold text-stone-900 font-heading tracking-tight">
             Pilih Akses Masuk Pembelajaran
           </h2>
@@ -241,15 +211,11 @@ export default function InitialLoginPanel({
           </p>
         </div>
 
-        {/* Tab Pilihan Peran: SISWA vs GURU */}
+        {/* Role Tabs */}
         <div className="grid grid-cols-2 gap-2 p-1.5 bg-stone-200/70 rounded-2xl mb-4 border border-[#667436]/20">
           <button
             type="button"
-            onClick={() => {
-              setActiveRole('siswa');
-              setErrorMessage('');
-              setSuccessMessage('');
-            }}
+            onClick={() => { setActiveRole('siswa'); setErrorMessage(''); setSuccessMessage(''); }}
             className={`py-2 px-3 rounded-xl font-heading font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
               activeRole === 'siswa'
                 ? "bg-[#667436] text-white shadow-md"
@@ -259,14 +225,9 @@ export default function InitialLoginPanel({
             <User className="w-4 h-4" />
             <span>Masuk Siswa</span>
           </button>
-
           <button
             type="button"
-            onClick={() => {
-              setActiveRole('guru');
-              setErrorMessage('');
-              setSuccessMessage('');
-            }}
+            onClick={() => { setActiveRole('guru'); setErrorMessage(''); setSuccessMessage(''); }}
             className={`py-2 px-3 rounded-xl font-heading font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
               activeRole === 'guru'
                 ? "bg-[#667436] text-white shadow-md"
@@ -278,14 +239,13 @@ export default function InitialLoginPanel({
           </button>
         </div>
 
-        {/* Feedback Alert Message */}
+        {/* Alerts */}
         {errorMessage && (
           <div className="mb-3.5 p-3 rounded-2xl bg-rose-100 border border-rose-300 text-rose-900 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
-
         {successMessage && (
           <div className="mb-3.5 p-3 rounded-2xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs flex items-center gap-2">
             <Sparkles className="w-4 h-4 shrink-0 text-emerald-700" />
@@ -293,15 +253,9 @@ export default function InitialLoginPanel({
           </div>
         )}
 
-        {/* ========================================================
-            KARTU FORM LOGIN (SESUAI GAMBAR REFERENSI USER)
-           ======================================================== */}
-        <div 
-          className="rounded-3xl p-5 sm:p-6 shadow-xl text-center space-y-3.5 border border-white/20 transition-all"
-          style={{ backgroundColor: '#2b471e' }} // Hijau Zaitun Gelap / Deep Forest
-        >
+        {/* Form Card */}
+        <div className="rounded-3xl p-5 sm:p-6 shadow-xl text-center space-y-3.5 border border-white/20 transition-all" style={{ backgroundColor: '#2b471e' }}>
           {activeRole === 'siswa' ? (
-            /* --- FORM SISWA --- */
             <div>
               <div className="flex items-center justify-center gap-2 mb-1">
                 <Atom className="w-5 h-5 text-white" />
@@ -309,14 +263,11 @@ export default function InitialLoginPanel({
                   {studentMode === 'login' ? 'Login Siswa' : 'Daftar Akun Siswa'}
                 </h3>
               </div>
-              <p className="text-xs text-emerald-100/80 mb-3">
-                Simpan skor kuis, lencana kimia, dan progres 3D molekul Anda.
-              </p>
-
+              <p className="text-xs text-emerald-100/80 mb-3">Simpan skor kuis, lencana kimia, dan progres 3D molekul Anda.</p>
               <form onSubmit={handleStudentSubmit} className="space-y-3 text-left">
                 {studentMode === 'register' && (
                   <div className="relative">
-                    <input 
+                    <input
                       type="text"
                       required
                       value={studentName}
@@ -327,9 +278,8 @@ export default function InitialLoginPanel({
                     <User className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
                   </div>
                 )}
-
                 <div className="relative">
-                  <input 
+                  <input
                     type="email"
                     required
                     value={studentEmail}
@@ -339,19 +289,18 @@ export default function InitialLoginPanel({
                   />
                   <User className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
                 </div>
-
                 <div className="relative">
-                  <input 
+                  <input
                     type="password"
                     required
                     value={studentPassword}
                     onChange={(e) => setStudentPassword(e.target.value)}
                     placeholder="Password"
-                    className="w-full py-2.5 px-4 pr-11 rounded-full text-xs sm:text-sm bg-[#50723c] text-white placeholder-emerald-100/70 border border-emerald-400/30 outline-none focus:ring-2 focus:ring-white transition-all"
+                    className="w-full py-2.5 px-4 pr-11 rounded-full text-xs sm:text-sm bg-[#50723c] text-white placeholder-emerald-100/70 border border-emerald-4
+                    00/30 outline-none focus:ring-2 focus:ring-white transition-all"
                   />
                   <Lock className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
                 </div>
-
                 <div className="pt-1">
                   <button
                     type="submit"
@@ -365,51 +314,44 @@ export default function InitialLoginPanel({
                     )}
                   </button>
                 </div>
+                {/* Toggle Login / Register */}
+                <div className="pt-2 text-xs text-emerald-100/90">
+                  {studentMode === 'login' ? (
+                    <span>
+                      Belum punya akun?{' '}
+                      <button
+                        type="button"
+                        onClick={() => { setStudentMode('register'); setErrorMessage(''); }}
+                        className="text-white font-bold underline cursor-pointer hover:text-amber-200"
+                      >
+                        Daftar Baru
+                      </button>
+                    </span>
+                  ) : (
+                    <span>
+                      Sudah punya akun?{' '}
+                      <button
+                        type="button"
+                        onClick={() => { setStudentMode('login'); setErrorMessage(''); }}
+                        className="text-white font-bold underline cursor-pointer hover:text-amber-200"
+                      >
+                        Login di sini
+                      </button>
+                    </span>
+                  )}
+                </div>
               </form>
-
-              {/* Toggle Login / Register Siswa */}
-              <div className="pt-2 text-xs text-emerald-100/90">
-                {studentMode === 'login' ? (
-                  <span>
-                    Belum punya akun?{' '}
-                    <button 
-                      type="button"
-                      onClick={() => { setStudentMode('register'); setErrorMessage(''); }}
-                      className="text-white font-bold underline cursor-pointer hover:text-amber-200"
-                    >
-                      Daftar Baru
-                    </button>
-                  </span>
-                ) : (
-                  <span>
-                    Sudah punya akun?{' '}
-                    <button 
-                      type="button"
-                      onClick={() => { setStudentMode('login'); setErrorMessage(''); }}
-                      className="text-white font-bold underline cursor-pointer hover:text-amber-200"
-                    >
-                      Login di sini
-                    </button>
-                  </span>
-                )}
-              </div>
             </div>
           ) : (
-            /* --- FORM GURU (HANYA EMAIL & SANDI) --- */
             <div>
               <div className="flex items-center justify-center gap-2 mb-1">
                 <GraduationCap className="w-6 h-6 text-white" />
-                <h3 className="text-xl sm:text-2xl font-extrabold text-white font-heading tracking-wide">
-                  Login Guru
-                </h3>
+                <h3 className="text-xl sm:text-2xl font-extrabold text-white font-heading tracking-wide">Login Guru</h3>
               </div>
-              <p className="text-xs text-emerald-100/80 mb-3">
-                Akses pemantauan nilai siswa, ketuntasan materi, dan rekap kelas.
-              </p>
-
+              <p className="text-xs text-emerald-100/80 mb-3">Akses pemantauan nilai siswa, ketuntasan materi, dan rekap kelas.</p>
               <form onSubmit={handleTeacherSubmit} className="space-y-3 text-left">
                 <div className="relative">
-                  <input 
+                  <input
                     type="email"
                     required
                     value={teacherEmail}
@@ -419,9 +361,8 @@ export default function InitialLoginPanel({
                   />
                   <User className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
                 </div>
-
                 <div className="relative">
-                  <input 
+                  <input
                     type="password"
                     required
                     value={teacherPassword}
@@ -431,7 +372,6 @@ export default function InitialLoginPanel({
                   />
                   <Lock className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
                 </div>
-
                 <div className="pt-1">
                   <button
                     type="submit"
@@ -446,8 +386,6 @@ export default function InitialLoginPanel({
                   </button>
                 </div>
               </form>
-
-              {/* Keterangan Akun Demo Guru (Khusus Development) */}
               {import.meta.env.DEV && (
                 <div className="pt-2 text-[11px] text-emerald-100/80">
                   Demo Guru: <span className="text-white font-semibold">guru.kimia@hydrocarbedu.id</span> / <span className="text-white font-semibold">guru12345</span>
@@ -457,7 +395,7 @@ export default function InitialLoginPanel({
           )}
         </div>
 
-        {/* Pilihan Cepat 1-Klik Masuk Demo (Khusus Development) */}
+        {/* Quick Demo Buttons */}
         {import.meta.env.DEV && (
           <div className="mt-3.5 flex items-center justify-center gap-2">
             {activeRole === 'siswa' ? (
@@ -482,7 +420,7 @@ export default function InitialLoginPanel({
           </div>
         )}
 
-        {/* Tombol Lanjutkan Tanpa Login (Mode Tamu / Eksplorasi) */}
+        {/* Bottom Close / Guest Exploration */}
         <div className="mt-3 pt-3 border-t border-[#667436]/20 text-center">
           <button
             type="button"
@@ -494,9 +432,7 @@ export default function InitialLoginPanel({
             <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
           </button>
         </div>
-
       </div>
-
     </div>
   );
 }

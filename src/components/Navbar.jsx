@@ -12,7 +12,7 @@ import {
   LogIn
 } from 'lucide-react';
 
-export default function Navbar({ onOpenProfile, onOpenTeacherPortal, onOpenLoginPanel }) {
+export default function Navbar({ onOpenProfile, onOpenTeacherPortal, onOpenLoginPanel, onOpenGuest, isGuest }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('hero');
@@ -110,30 +110,34 @@ export default function Navbar({ onOpenProfile, onOpenTeacherPortal, onOpenLogin
               </button>
             )}
 
-            {/* Tombol Portal Guru */}
-            <button
-              onClick={onOpenTeacherPortal}
-              className="px-3 py-2 rounded-xl text-xs font-heading font-bold border flex items-center gap-1.5 transition-all duration-200 hover:scale-[1.02] cursor-pointer shadow-xs bg-stone-100/80 hover:bg-stone-200/70 text-stone-700 border-stone-300"
-              title="Portal Khusus Guru & Rekap Nilai Siswa"
-            >
-              <GraduationCap className="w-4 h-4 text-emerald-700" />
-              <span>Portal Guru</span>
-            </button>
+            {/* Tombol Tamu – akses tanpa login */}
+            {onOpenGuest && (
+              <button
+                onClick={onOpenGuest}
+                className="px-3 py-2 rounded-xl text-xs font-heading font-bold flex items-center gap-1.5 transition-all duration-200 hover:bg-stone-200/60 text-stone-700 cursor-pointer"
+                title="Masuk sebagai Tamu (tanpa penyimpanan progres)"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Tamu</span>
+              </button>
+            )}
 
             {/* Tombol Profil Siswa (Warna Hijau Zaitun #667436 & Krem #FFFDD0) */}
-            <button
-              onClick={onOpenProfile}
-              className="px-3.5 py-2 rounded-xl text-xs font-heading font-bold border-2 flex items-center gap-1.5 transition-all duration-200 hover:scale-[1.02] cursor-pointer shadow-xs"
-              style={{ 
-                color: '#667436', 
-                borderColor: '#667436', 
-                backgroundColor: '#FFFDD0' 
-              }}
-              title="Buka Profil Siswa & Statistik Belajar"
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>Profil Siswa</span>
-            </button>
+            {(!isGuest) && (
+              <button
+                onClick={onOpenProfile}
+                className="px-3.5 py-2 rounded-xl text-xs font-heading font-bold border-2 flex items-center gap-1.5 transition-all duration-200 hover:scale-[1.02] cursor-pointer shadow-xs"
+                style={{ 
+                  color: '#667436', 
+                  borderColor: '#667436', 
+                  backgroundColor: '#FFFDD0' 
+                }}
+                title="Buka Profil Siswa & Statistik Belajar"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Profil Siswa</span>
+              </button>
+            )}
 
             {/* Tombol Kuis Cepat */}
             <a

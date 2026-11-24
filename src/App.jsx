@@ -13,13 +13,26 @@ import ErrorBoundary from './components/ErrorBoundary';
 import MoleculeFallback from './components/MoleculeFallback';
 import { isPersistent } from './utils/safeStorage';
 
-export default function App() {
-  // Pengecekan ketersediaan penyimpanan persisten browser
-  const [isStoragePersistent] = useState(() => isPersistent());
-
-  // State Panel Login Awal: Otomatis terbuka saat website pertama kali dibuka
+export default function App({
+  // Props if any
+}) {
   const [isInitialAuthOpen, setIsInitialAuthOpen] = useState(true);
+  const [isStoragePersistent] = useState(() => isPersistent());
+  const [isGuest, setIsGuest] = useState(false);
 
+
+
+
+
+
+
+
+
+  const handleGuestEnter = () => {
+    setIsInitialAuthOpen(false);
+    setIsGuest(true);
+    // No profile or teacher portal will be opened for guest.
+  };
   // State Modal Profil Siswa & Portal Guru
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isTeacherPortalOpen, setIsTeacherPortalOpen] = useState(false);
@@ -55,6 +68,7 @@ export default function App() {
         onOpenProfile={() => setIsProfileOpen(true)} 
         onOpenTeacherPortal={() => setIsTeacherPortalOpen(true)}
         onOpenLoginPanel={() => setIsInitialAuthOpen(true)}
+        onOpenGuest={handleGuestEnter}
       />
 
       {/* Main Single Page Content */}
