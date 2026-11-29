@@ -60,8 +60,8 @@ export default function App() {
       {/* Sticky Glass Navbar */}
       <Navbar
         onOpenProfile={() => setIsProfileOpen(true)}
+        onOpenTeacherPortal={() => setIsTeacherPortalOpen(true)}
         onOpenLoginPanel={() => setIsInitialAuthOpen(true)}
-        onOpenGuest={handleGuestEnter}
         isGuest={isGuest}
       />
 

@@ -115,7 +115,7 @@ const DEFAULT_SAMPLE_STUDENTS = [
 export default function TeacherPortalModal({ isOpen, onClose }) {
   // Autentikasi berbasis peran Firestore (Role 'guru' terverifikasi dari teachers/{uid})
   const { user, role, profileData } = useAuth();
-  const isTeacherAuthenticated = role === 'guru' || user?.email === 'guru.kimia@hydrocarbedu.id';
+  const isTeacherAuthenticated = role === 'guru';
 
   // State Form Login Guru
   const [emailInput, setEmailInput] = useState('');
@@ -157,11 +157,11 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
     }
   }, [onClose]);
 
-  // Profil Guru Dinamis dari Firestore teachers/{uid} atau Firebase Auth displayName
+  // Profil Guru Dinamis dari Firestore teachers/{uid} atau Firebase Auth displayName/email
   const teacherProfile = {
-    name: profileData?.fullName || profileData?.name || user?.displayName || user?.email || 'Guru Kimia',
+    name: profileData?.fullName || profileData?.name || user?.displayName || user?.email || '',
     subject: profileData?.subject || 'Kimia Organik (Fase F - Kelas XI)',
-    school: profileData?.school || 'SMA Negeri Indonesia'
+    school: profileData?.school || ''
   };
 
   // ------------------------------------------------------------------
@@ -204,7 +204,7 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
 
         realTimeStudents.push({
           id: docSnap.id,
-          name: data.fullName || data.name || 'Siswa Kimia',
+          name: data.fullName || data.name || data.email?.split('@')[0] || data.email || 'Pengguna',
           email: data.email || 'siswa@hydrocarbedu.id',
           class: data.class || 'XI-MIPA-1',
           percent: percent,
@@ -506,13 +506,6 @@ export default function TeacherPortalModal({ isOpen, onClose }) {
                   />
                   <Lock className="w-4 h-4 text-emerald-100 absolute right-4 top-1/2 -translate-y-1/2" />
                 </div>
-
-                {import.meta.env.DEV && (
-                  <div className="p-2.5 rounded-xl bg-black/20 text-[11px] text-emerald-100/90 text-center border border-white/10">
-                    <span>Akun Guru (Pengujian Dev): </span>
-                    <strong className="text-white">guru.kimia@hydrocarbedu.id</strong>
-                  </div>
-                )}
 
                 <div className="pt-1">
                   <button

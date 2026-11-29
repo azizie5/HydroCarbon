@@ -160,7 +160,7 @@ export default function QuizSection() {
         const bestPercent = Math.max(prevBest, calculatedPercent);
 
         await setDoc(userDocRef, {
-          fullName: auth.currentUser.displayName || 'Siswa Kimia',
+          fullName: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || auth.currentUser.email,
           email: auth.currentUser.email,
           bestPercent,
           lastPercent: calculatedPercent,

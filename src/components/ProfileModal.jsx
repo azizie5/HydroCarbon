@@ -32,8 +32,7 @@ import {
   Edit3, 
   KeyRound, 
   Check, 
-  Loader2, 
-  ShieldCheck
+  Loader2
 } from 'lucide-react';
 
 export default function ProfileModal({ isOpen, onClose }) {
@@ -89,8 +88,9 @@ export default function ProfileModal({ isOpen, onClose }) {
         safeStorage.setItem(`hce:profile:${user.uid}`, JSON.stringify(data));
       } else {
         // Data inisialisasi awal tanpa skor palsu (Handout Bab 3 & Lampiran D)
+        const actualName = user.displayName || user.email?.split('@')[0] || user.email || '';
         const initialData = {
-          fullName: user.displayName || 'Siswa Kimia',
+          fullName: actualName,
           email: user.email,
           totalScore: 0,
           gamePoints: 0,
@@ -109,19 +109,19 @@ export default function ProfileModal({ isOpen, onClose }) {
       }
     } catch (error) {
       console.warn("Firestore fetch notice (menggunakan data profil lokal):", error);
-      // Fallback data jika Firestore offline / rules belum dibuka
+      // Fallback data jika Firestore offline / rules belum dibuka (tanpa skor palsu)
       setStudentStats((prev) => prev || {
-        fullName: user.displayName || 'Siswa Kimia',
+        fullName: user.displayName || user.email?.split('@')[0] || user.email || '',
         email: user.email,
-        totalScore: 520,
-        gamePoints: 520,
-        percent: 65,
-        materiProgress: 75,
-        badge: 'Peneliti Hidrokarbon Muda',
-        level: 2,
-        completedQuizzes: 5,
-        streak: 3,
-        formulaMastered: 'Alkana & Alkena'
+        totalScore: 0,
+        gamePoints: 0,
+        percent: 0,
+        materiProgress: 0,
+        badge: 'Peneliti Pemula',
+        level: 1,
+        completedQuizzes: 0,
+        streak: 0,
+        formulaMastered: '-'
       });
     } finally {
       setLoading(false);
@@ -330,7 +330,7 @@ export default function ProfileModal({ isOpen, onClose }) {
                   ) : (
                     <>
                       <h3 className="font-heading font-extrabold text-xl sm:text-2xl text-[#667436] truncate">
-                        {currentUser.displayName || studentStats?.fullName || 'Siswa Kimia'}
+                        {currentUser.displayName || studentStats?.fullName || currentUser.email?.split('@')[0] || currentUser.email}
                       </h3>
                       <button 
                         onClick={() => setIsEditingName(true)}
@@ -589,49 +589,6 @@ export default function ProfileModal({ isOpen, onClose }) {
                 )}
               </div>
 
-            </div>
-
-            {/* Quick Demo Login Option untuk kemudahan demonstrasi tanpa setup manual */}
-            <div className="mt-4 text-center">
-              <button
-                type="button"
-                onClick={async () => {
-                  setIsSubmitting(true);
-                  try {
-                    // Coba sign in dengan akun siswa demo atau buat jika belum ada
-                    try {
-                      await signInWithEmailAndPassword(auth, "siswa.kimia@hydrocarbedu.id", "kimia12345");
-                    } catch {
-                      const cred = await createUserWithEmailAndPassword(auth, "siswa.kimia@hydrocarbedu.id", "kimia12345");
-                      await updateProfile(cred.user, { displayName: "Siswa Berbakat Kimia" });
-                    }
-                  } catch (err) {
-                    console.warn("Demo sign-in fallback:", err);
-                    // Jika Firebase Auth belum disetup di console, tetap berikan pengalaman visual siswa
-                    setCurrentUser({
-                      displayName: "Fatichatun Nazlah",
-                      email: "siswa.fatichatun@hydrocarbedu.id",
-                      uid: "demo_student_uid"
-                    });
-                    setStudentStats({
-                      fullName: "Fatichatun Nazlah",
-                      email: "siswa.fatichatun@hydrocarbedu.id",
-                      totalScore: 780,
-                      materiProgress: 85,
-                      badge: "Master Alkana & Isomer",
-                      level: 3,
-                      completedQuizzes: 8,
-                      streak: 4
-                    });
-                  } finally {
-                    setIsSubmitting(false);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#667436] hover:underline cursor-pointer bg-white/70 px-3 py-1.5 rounded-full border border-[#667436]/30 shadow-xs"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Masuk Cepat Sebagai Siswa Demo (1-Klik)</span>
-              </button>
             </div>
           </div>
         )}

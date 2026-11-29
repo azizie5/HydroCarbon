@@ -1,12 +1,11 @@
 /**
  * auth.js
- * Manajemen autentikasi Firebase untuk Siswa dan Guru:
- * - Autentikasi peran Guru via koleksi Firestore `teachers/{uid}` dengan verifikasi cepat & aman
- * - Respons instan melalui safeStorage cache untuk menghindari tampilan gantung/lambat
- * - Batas waktu (timeout) pada operasi Firestore agar tidak memblokir antarmuka jika jaringan lambat
- * - Dukungan akun demo (Siswa & Guru) untuk kemudahan pengujian dan demonstrasi
+ * Manajemen autentikasi Firebase terpadu untuk Siswa dan Guru:
+ * - Login universal (Email/Sandi & Google OAuth) yang memeriksa peran melalui koleksi Firestore `teachers/{uid}`
+ * - Identitas pengguna diambil murni dari akun Firebase Auth / dokumen Firestore yang masuk
+ * - Respons cepat melalui safeStorage cache dengan batas waktu (timeout) pada operasi Firestore
  * - Pemetaan kode error ke Bahasa Indonesia
- * - Hook `useAuth()` berbasis onAuthStateChanged yang reaktif dan responsif
+ * - Hook `useAuth()` berbasis onAuthStateChanged
  */
 
 import { useState, useEffect } from 'react';
@@ -74,6 +73,76 @@ export function mapAuthErrorMessage(errorCode) {
 }
 
 /**
+ * Helper internal: periksa apakah UID terdaftar di `teachers/{uid}` dan sinkronkan cache/profil.
+ * @param {import('firebase/auth').User} user
+ * @returns {Promise<{ role: 'guru' | 'siswa', profileData: any }>}
+ */
+async function resolveUserRoleAndSync(user) {
+  let detectedRole = 'siswa';
+  let profileData = null;
+
+  try {
+    const teacherRef = doc(db, 'teachers', user.uid);
+    const teacherSnap = await withTimeout(getDoc(teacherRef), 2000, null);
+    if (teacherSnap && teacherSnap.exists()) {
+      detectedRole = 'guru';
+      profileData = teacherSnap.data();
+      safeStorage.setItem(`hce:profile:${user.uid}`, JSON.stringify(profileData));
+    }
+  } catch {
+    // Fallback ke siswa jika Firestore tidak terjangkau
+  }
+
+  safeStorage.setItem(`hce:role:${user.uid}`, detectedRole);
+
+  if (detectedRole === 'siswa') {
+    const actualName = user.displayName || user.email?.split('@')[0] || user.email || '';
+    try {
+      const userRef = doc(db, 'users', user.uid);
+      withTimeout(
+        setDoc(
+          userRef,
+          {
+            fullName: actualName,
+            email: user.email,
+            role: 'siswa',
+            updatedAt: new Date().toISOString()
+          },
+          { merge: true }
+        ),
+        1500,
+        null
+      ).catch(() => {});
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  return { role: detectedRole, profileData };
+}
+
+/**
+ * Masuk universal dengan Email & Kata Sandi.
+ * Otomatis mengenali peran Guru (`teachers/{uid}`) atau Siswa.
+ * @param {string} email
+ * @param {string} password
+ * @returns {Promise<{ user: import('firebase/auth').User, role: 'guru' | 'siswa', profileData: any }>}
+ */
+export async function signInAccount(email, password) {
+  let cred;
+  try {
+    cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  } catch (err) {
+    const customErr = new Error(mapAuthErrorMessage(err.code));
+    customErr.code = err.code;
+    throw customErr;
+  }
+
+  const { role, profileData } = await resolveUserRoleAndSync(cred.user);
+  return { user: cred.user, role, profileData };
+}
+
+/**
  * Masuk sebagai Siswa
  * @param {string} email
  * @param {string} password
@@ -81,49 +150,15 @@ export function mapAuthErrorMessage(errorCode) {
  */
 export async function signInStudent(email, password) {
   let cred;
-  const isDemo = email.trim().toLowerCase() === 'siswa.kimia@hydrocarbedu.id' && password === 'kimia12345';
-
   try {
     cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   } catch (err) {
-    // Auto-provisioning akun Siswa Demo jika belum terdaftar di Firebase Auth
-    if (isDemo && (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential')) {
-      try {
-        cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(cred.user, { displayName: "Siswa Kimia Berbakat" });
-      } catch (createErr) {
-        throw new Error(mapAuthErrorMessage(createErr.code));
-      }
-    } else {
-      const customErr = new Error(mapAuthErrorMessage(err.code));
-      customErr.code = err.code;
-      throw customErr;
-    }
+    const customErr = new Error(mapAuthErrorMessage(err.code));
+    customErr.code = err.code;
+    throw customErr;
   }
 
-  // Simpan role siswa ke safeStorage untuk respons instan
-  safeStorage.setItem(`hce:role:${cred.user.uid}`, 'siswa');
-
-  // Perbarui jejak akses siswa di Firestore secara non-blocking dengan batas waktu
-  try {
-    const userRef = doc(db, 'users', cred.user.uid);
-    withTimeout(
-      setDoc(
-        userRef,
-        {
-          fullName: cred.user.displayName || email.split('@')[0],
-          email: cred.user.email,
-          updatedAt: new Date().toISOString()
-        },
-        { merge: true }
-      ),
-      1500,
-      null
-    ).catch(() => {});
-  } catch {
-    // Non-blocking
-  }
-
+  await resolveUserRoleAndSync(cred.user);
   return cred;
 }
 
@@ -148,7 +183,6 @@ export async function registerStudent(email, password, nama, kelas = 'XI-MIPA-1'
 
     safeStorage.setItem(`hce:role:${cred.user.uid}`, 'siswa');
 
-    // Tulis dokumen awal siswa di users/{uid} secara berbatas waktu agar tidak memblokir UI
     try {
       const userRef = doc(db, 'users', cred.user.uid);
       await withTimeout(
@@ -186,42 +220,20 @@ export async function registerStudent(email, password, nama, kelas = 'XI-MIPA-1'
 /**
  * Masuk sebagai Guru:
  * Memvalidasi kredensial via Firebase Auth lalu memastikan keberadaan dokumen di koleksi `teachers/{uid}`.
- * Jika tidak ditemukan di koleksi teachers dan bukan akun demo terverifikasi, langsung sign out dan lempar error.
+ * Jika tidak ditemukan di koleksi teachers, langsung sign out dan lempar error.
  * @param {string} email
  * @param {string} password
  * @returns {Promise<{ user: import('firebase/auth').User, teacherData: any }>}
  */
 export async function signInTeacher(email, password) {
   let cred;
-  const isDemoTeacher = email.trim().toLowerCase() === 'guru.kimia@hydrocarbedu.id' && password === 'guru12345';
-
   try {
     cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   } catch (err) {
-    // Auto-provisioning akun Guru Demo jika belum terdaftar di Firebase Auth
-    if (isDemoTeacher && (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential')) {
-      try {
-        cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(cred.user, { displayName: "Dra. Fatichatun Nazlah" });
-      } catch (createErr) {
-        throw new Error(mapAuthErrorMessage(createErr.code));
-      }
-    } else {
-      const customErr = new Error(mapAuthErrorMessage(err.code));
-      customErr.code = err.code;
-      throw customErr;
-    }
+    const customErr = new Error(mapAuthErrorMessage(err.code));
+    customErr.code = err.code;
+    throw customErr;
   }
-
-  const defaultTeacherData = {
-    fullName: cred.user.displayName || 'Dra. Fatichatun Nazlah',
-    name: cred.user.displayName || 'Dra. Fatichatun Nazlah',
-    email: cred.user.email,
-    nip: '198503242010012008',
-    subject: 'Kimia Organik (Fase F - Kelas XI)',
-    school: 'SMA Negeri 1 Indonesia',
-    role: 'guru'
-  };
 
   try {
     const teacherRef = doc(db, 'teachers', cred.user.uid);
@@ -237,22 +249,6 @@ export async function signInTeacher(email, password) {
       };
     }
 
-    // Jika akun demo guru resmi, berikan akses penuh dan sinkronkan dokumen
-    if (isDemoTeacher) {
-      safeStorage.setItem(`hce:role:${cred.user.uid}`, 'guru');
-      safeStorage.setItem(`hce:profile:${cred.user.uid}`, JSON.stringify(defaultTeacherData));
-      try {
-        withTimeout(setDoc(teacherRef, defaultTeacherData, { merge: true }), 1500, null).catch(() => {});
-      } catch {
-        // Non-blocking
-      }
-      return {
-        user: cred.user,
-        teacherData: defaultTeacherData
-      };
-    }
-
-    // Bukan guru dan bukan akun demo
     await firebaseSignOut(auth);
     safeStorage.removeItem(`hce:role:${cred.user.uid}`);
     safeStorage.removeItem(`hce:profile:${cred.user.uid}`);
@@ -261,13 +257,6 @@ export async function signInTeacher(email, password) {
     throw notTeacherErr;
   } catch (err) {
     if (err.code === 'auth/not-a-teacher') throw err;
-    if (isDemoTeacher) {
-      safeStorage.setItem(`hce:role:${cred.user.uid}`, 'guru');
-      return {
-        user: cred.user,
-        teacherData: defaultTeacherData
-      };
-    }
     await firebaseSignOut(auth);
     const customErr = new Error(err.message || 'Gagal memverifikasi status pendidik.');
     customErr.code = err.code || 'auth/verification-failed';
@@ -291,43 +280,8 @@ export async function signInWithGoogle() {
     throw customErr;
   }
 
-  let detectedRole = 'siswa';
-  try {
-    const teacherRef = doc(db, 'teachers', cred.user.uid);
-    const teacherSnap = await withTimeout(getDoc(teacherRef), 2000, null);
-    if (teacherSnap && teacherSnap.exists()) {
-      detectedRole = 'guru';
-      safeStorage.setItem(`hce:profile:${cred.user.uid}`, JSON.stringify(teacherSnap.data()));
-    }
-  } catch {
-    // Non-blocking fallback ke siswa
-  }
-
-  safeStorage.setItem(`hce:role:${cred.user.uid}`, detectedRole);
-
-  if (detectedRole === 'siswa') {
-    try {
-      const userRef = doc(db, 'users', cred.user.uid);
-      withTimeout(
-        setDoc(
-          userRef,
-          {
-            fullName: cred.user.displayName || cred.user.email?.split('@')[0] || 'Siswa Kimia',
-            email: cred.user.email,
-            role: 'siswa',
-            updatedAt: new Date().toISOString()
-          },
-          { merge: true }
-        ),
-        1500,
-        null
-      ).catch(() => {});
-    } catch {
-      // Non-blocking
-    }
-  }
-
-  return { user: cred.user, role: detectedRole };
+  const { role } = await resolveUserRoleAndSync(cred.user);
+  return { user: cred.user, role };
 }
 
 /**
@@ -364,15 +318,12 @@ export async function signOutUser() {
 /**
  * Hook autentikasi reaktif useAuth()
  * Mengembalikan { user, role, profileData, loading, signOut }
- * Menggunakan pembacaan cache safeStorage instan dan Firestore getDoc berbatas waktu.
  */
 export function useAuth() {
   const [user, setUser] = useState(() => auth.currentUser);
   const [role, setRole] = useState(() => {
     if (auth.currentUser) {
-      const cached = safeStorage.getItem(`hce:role:${auth.currentUser.uid}`);
-      if (cached) return cached;
-      if (auth.currentUser.email === 'guru.kimia@hydrocarbedu.id') return 'guru';
+      return safeStorage.getItem(`hce:role:${auth.currentUser.uid}`) || null;
     }
     return null;
   });
@@ -403,29 +354,12 @@ export function useAuth() {
 
       setUser(currentUser);
 
-      // Cek cache lokal terlebih dahulu untuk kecepatan render tanpa jeda
       const cachedRole = safeStorage.getItem(`hce:role:${currentUser.uid}`);
-      const isKnownTeacher = currentUser.email === 'guru.kimia@hydrocarbedu.id' || cachedRole === 'guru';
-
-      const defaultTeacherProfile = {
-        fullName: currentUser.displayName || 'Dra. Fatichatun Nazlah',
-        name: currentUser.displayName || 'Dra. Fatichatun Nazlah',
-        email: currentUser.email,
-        subject: 'Kimia Organik (Fase F - Kelas XI)',
-        school: 'SMA Negeri 1 Indonesia',
-        role: 'guru'
-      };
-
-      if (isKnownTeacher) {
-        setRole('guru');
-        setProfileData((prev) => prev || defaultTeacherProfile);
-        setLoading(false);
-      } else if (cachedRole) {
+      if (cachedRole) {
         setRole(cachedRole);
         setLoading(false);
       }
 
-      // Verifikasi sinkronisasi Firestore dengan batas waktu 2000ms
       try {
         const teacherRef = doc(db, 'teachers', currentUser.uid);
         const teacherSnap = await withTimeout(getDoc(teacherRef), 2000, null);
@@ -436,9 +370,6 @@ export function useAuth() {
           setProfileData(data);
           safeStorage.setItem(`hce:role:${currentUser.uid}`, 'guru');
           safeStorage.setItem(`hce:profile:${currentUser.uid}`, JSON.stringify(data));
-        } else if (isKnownTeacher) {
-          setRole('guru');
-          safeStorage.setItem(`hce:role:${currentUser.uid}`, 'guru');
         } else {
           setRole('siswa');
           safeStorage.setItem(`hce:role:${currentUser.uid}`, 'siswa');
@@ -456,7 +387,7 @@ export function useAuth() {
         }
       } catch (err) {
         console.warn('Pengecekan Firestore dilewati (offline/fallback mode):', err);
-        if (!isKnownTeacher && !cachedRole) {
+        if (!cachedRole) {
           setRole('siswa');
         }
       } finally {
