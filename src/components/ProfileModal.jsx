@@ -88,16 +88,16 @@ export default function ProfileModal({ isOpen, onClose }) {
         setStudentStats(data);
         safeStorage.setItem(`hce:profile:${user.uid}`, JSON.stringify(data));
       } else {
-        // Data inisialisasi default jika dokumen siswa baru dibuat
+        // Data inisialisasi awal tanpa skor palsu (Handout Bab 3 & Lampiran D)
         const initialData = {
           fullName: user.displayName || 'Siswa Kimia',
           email: user.email,
-          totalScore: 520,
-          gamePoints: 520,
-          percent: 65,
-          materiProgress: 75,
-          badge: 'Peneliti Hidrokarbon Muda',
-          level: 2,
+          totalScore: 0,
+          gamePoints: 0,
+          percent: 0,
+          materiProgress: 0,
+          badge: 'Peneliti Pemula',
+          level: 1,
           completedQuizzes: 5,
           streak: 3,
           formulaMastered: 'Alkana & Alkena',

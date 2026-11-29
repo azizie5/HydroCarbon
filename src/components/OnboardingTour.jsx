@@ -108,7 +108,7 @@ const TOUR_STEPS = [
     icon: <GraduationCap className="w-10 h-10 text-emerald-700" />,
     title: 'Portal Guru — Dashboard Real-Time',
     description:
-      'Tombol "Portal Guru" di navbar membuka dashboard khusus pendidik:\n\n• Login dengan email & sandi guru\n• Pantau nilai dan progres seluruh siswa secara real-time\n• Statistik kelas: rata-rata nilai, persentase ketuntasan\n• Cari & filter siswa berdasarkan nama, email, atau kelas\n• Ekspor rekap nilai ke file Excel (.CSV)\n• Hapus data setelah diekspor untuk memulai sesi baru',
+      'Guru dapat masuk melalui panel "Masuk / Login" pada tab Portal Guru (atau dengan akun guru terdaftar):\n\n• Verifikasi akun pendidik melalui Firebase Authentication\n• Pantau nilai dan progres seluruh siswa secara real-time\n• Statistik kelas: rata-rata nilai, persentase ketuntasan\n• Cari & filter siswa berdasarkan nama, email, atau kelas\n• Ekspor rekap nilai ke file Excel (.CSV)',
     highlight: 'teacher',
     position: 'bottom',
     emoji: '👩‍🏫'

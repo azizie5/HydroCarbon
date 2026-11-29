@@ -15,7 +15,10 @@ import {
   createUserWithEmailAndPassword,
   updateProfile,
   signOut as firebaseSignOut,
-  onAuthStateChanged
+  onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup,
+  sendPasswordResetEmail
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
@@ -59,6 +62,12 @@ export function mapAuthErrorMessage(errorCode) {
       return 'Akun ini telah dinonaktifkan oleh administrator.';
     case 'auth/not-a-teacher':
       return 'Akun ini bukan akun guru.';
+    case 'auth/popup-closed-by-user':
+      return 'Jendela masuk Google ditutup sebelum selesai.';
+    case 'auth/popup-blocked':
+      return 'Popup masuk Google diblokir peramban. Izinkan popup lalu coba lagi.';
+    case 'auth/operation-not-allowed':
+      return 'Metode masuk Google belum diaktifkan pada proyek Firebase.';
     default:
       return 'Terjadi kendala saat proses autentikasi. Silakan coba kembali.';
   }
@@ -262,6 +271,80 @@ export async function signInTeacher(email, password) {
     await firebaseSignOut(auth);
     const customErr = new Error(err.message || 'Gagal memverifikasi status pendidik.');
     customErr.code = err.code || 'auth/verification-failed';
+    throw customErr;
+  }
+}
+
+/**
+ * Masuk menggunakan Google (OAuth Popup) sesuai Handout Bab 4 / Lampiran B.
+ * Mendeteksi otomatis apakah akun terdaftar sebagai Guru (teachers/{uid}) atau Siswa.
+ * @returns {Promise<{ user: import('firebase/auth').User, role: 'guru' | 'siswa' }>}
+ */
+export async function signInWithGoogle() {
+  const provider = new GoogleAuthProvider();
+  let cred;
+  try {
+    cred = await signInWithPopup(auth, provider);
+  } catch (err) {
+    const customErr = new Error(mapAuthErrorMessage(err.code));
+    customErr.code = err.code;
+    throw customErr;
+  }
+
+  let detectedRole = 'siswa';
+  try {
+    const teacherRef = doc(db, 'teachers', cred.user.uid);
+    const teacherSnap = await withTimeout(getDoc(teacherRef), 2000, null);
+    if (teacherSnap && teacherSnap.exists()) {
+      detectedRole = 'guru';
+      safeStorage.setItem(`hce:profile:${cred.user.uid}`, JSON.stringify(teacherSnap.data()));
+    }
+  } catch {
+    // Non-blocking fallback ke siswa
+  }
+
+  safeStorage.setItem(`hce:role:${cred.user.uid}`, detectedRole);
+
+  if (detectedRole === 'siswa') {
+    try {
+      const userRef = doc(db, 'users', cred.user.uid);
+      withTimeout(
+        setDoc(
+          userRef,
+          {
+            fullName: cred.user.displayName || cred.user.email?.split('@')[0] || 'Siswa Kimia',
+            email: cred.user.email,
+            role: 'siswa',
+            updatedAt: new Date().toISOString()
+          },
+          { merge: true }
+        ),
+        1500,
+        null
+      ).catch(() => {});
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  return { user: cred.user, role: detectedRole };
+}
+
+/**
+ * Mengirim tautan pengaturan ulang kata sandi ke email pengguna.
+ * @param {string} email
+ * @returns {Promise<void>}
+ */
+export async function resetPassword(email) {
+  const cleanEmail = (email || '').trim();
+  if (!cleanEmail) {
+    throw new Error('Masukkan alamat email Anda terlebih dahulu sebelum meminta atur ulang kata sandi.');
+  }
+  try {
+    await sendPasswordResetEmail(auth, cleanEmail);
+  } catch (err) {
+    const customErr = new Error(mapAuthErrorMessage(err.code));
+    customErr.code = err.code;
     throw customErr;
   }
 }

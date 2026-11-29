@@ -16,7 +16,7 @@ import {
   Binary 
 } from 'lucide-react';
 
-export default function MateriSection() {
+export default function MateriSection({ onOpenReferences }) {
   const [activeTab, setActiveTab] = useState('alkana');
   const [selectedIsomerIndex, setSelectedIsomerIndex] = useState(0);
 
@@ -99,6 +99,24 @@ export default function MateriSection() {
         <p className="mt-3 text-base sm:text-lg text-stone-600">
           Pelajari tuntas perbedaan karakteristik ikatan kimia, aturan penamaan resmi IUPAC, serta fenomena keunikan isomer pada senyawa hidrokarbon.
         </p>
+
+        {/* Sasaran, Tujuan Pembelajaran & Tombol Referensi (Handout Bab 2 & 07-05) */}
+        <div className="mt-5 p-4 rounded-2xl bg-white border border-stone-200/80 shadow-xs text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm text-stone-700 leading-relaxed">
+            <span className="font-bold text-emerald-800 block sm:inline">Tujuan Pembelajaran (SMA Kelas XI / Fase F): </span>
+            <span>Mengklasifikasikan Alkana, Alkena, Alkuna, menentukan nama IUPAC, membedakan isomer, dan menganalisis sifat fisisnya.</span>
+          </div>
+          {onOpenReferences && (
+            <button
+              type="button"
+              onClick={onOpenReferences}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#667436] hover:bg-[#525e2b] text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Sumber &amp; Referensi (APA)</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main Tab Bar Navigation */}
@@ -524,6 +542,9 @@ function HydrocarbonFamilyCard({ data }) {
               </tbody>
             </table>
           </div>
+          <p className="mt-3 text-[11px] text-stone-500 leading-relaxed">
+            Sumber data titik didih (1 atm) &amp; rumus molekul: OpenStax <em>Chemistry 2e</em> §20.1 &amp; PubChem Compound Summary (NCBI).
+          </p>
         </div>
 
         {/* IUPAC Nomenclature Rules (6 cols) */}

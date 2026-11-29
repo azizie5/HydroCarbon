@@ -8,11 +8,10 @@ import {
   Zap, 
   Home,
   User,
-  GraduationCap,
   LogIn
 } from 'lucide-react';
 
-export default function Navbar({ onOpenProfile, onOpenTeacherPortal, onOpenLoginPanel, onOpenGuest, isGuest }) {
+export default function Navbar({ onOpenProfile, onOpenLoginPanel, onOpenGuest, isGuest }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('hero');
@@ -110,16 +109,25 @@ export default function Navbar({ onOpenProfile, onOpenTeacherPortal, onOpenLogin
               </button>
             )}
 
-            {/* Tombol Tamu – akses tanpa login */}
-            {onOpenGuest && (
-              <button
-                onClick={onOpenGuest}
-                className="px-3 py-2 rounded-xl text-xs font-heading font-bold flex items-center gap-1.5 transition-all duration-200 hover:bg-stone-200/60 text-stone-700 cursor-pointer"
-                title="Masuk sebagai Tamu (tanpa penyimpanan progres)"
+            {/* Tombol Tamu / Status Mode Tamu */}
+            {isGuest ? (
+              <span
+                className="px-3 py-1.5 rounded-xl text-xs font-heading font-bold bg-amber-100 text-amber-900 border border-amber-300/70"
+                title="Mode Tamu aktif: progres hanya tersimpan lokal di peramban ini dan tidak dikirim ke Portal Guru"
               >
-                <User className="w-3.5 h-3.5" />
-                <span>Tamu</span>
-              </button>
+                Mode Tamu (Lokal)
+              </span>
+            ) : (
+              onOpenGuest && (
+                <button
+                  onClick={onOpenGuest}
+                  className="px-3 py-2 rounded-xl text-xs font-heading font-bold flex items-center gap-1.5 transition-all duration-200 hover:bg-stone-200/60 text-stone-700 cursor-pointer"
+                  title="Masuk sebagai Tamu (progres hanya lokal, tidak direkam ke portal guru)"
+                >
+                  <User className="w-3.5 h-3.5" />
+                  <span>Tamu</span>
+                </button>
+              )
             )}
 
             {/* Tombol Profil Siswa (Warna Hijau Zaitun #667436 & Krem #FFFDD0) */}
@@ -198,25 +206,27 @@ export default function Navbar({ onOpenProfile, onOpenTeacherPortal, onOpenLogin
               <button
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  onOpenTeacherPortal();
+                  if (onOpenGuest) onOpenGuest();
                 }}
-                className="py-2.5 px-3 rounded-xl font-heading font-bold text-xs text-center flex items-center justify-center gap-1.5 border border-stone-300 bg-stone-100 text-stone-800"
+                className="py-2.5 px-3 rounded-xl font-heading font-bold text-xs text-center flex items-center justify-center gap-1.5 border border-stone-300 bg-stone-100 text-stone-800 cursor-pointer"
               >
-                <GraduationCap className="w-3.5 h-3.5 text-emerald-700" />
-                <span>Portal Guru</span>
+                <User className="w-3.5 h-3.5 text-amber-700" />
+                <span>{isGuest ? 'Mode Tamu Aktif' : 'Mode Tamu'}</span>
               </button>
 
-              <button
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  onOpenProfile();
-                }}
-                className="col-span-2 py-2.5 px-3 rounded-xl font-heading font-bold text-xs text-center flex items-center justify-center gap-1.5 border border-[#667436]"
-                style={{ backgroundColor: '#FFFDD0', color: '#667436' }}
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>Profil Siswa</span>
-              </button>
+              {!isGuest && (
+                <button
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    onOpenProfile();
+                  }}
+                  className="col-span-2 py-2.5 px-3 rounded-xl font-heading font-bold text-xs text-center flex items-center justify-center gap-1.5 border border-[#667436] cursor-pointer"
+                  style={{ backgroundColor: '#FFFDD0', color: '#667436' }}
+                >
+                  <User className="w-3.5 h-3.5" />
+                  <span>Profil Siswa</span>
+                </button>
+              )}
             </div>
           </div>
         )}

@@ -8,45 +8,39 @@ import ProfileModal from './components/ProfileModal';
 import TeacherPortalModal from './components/TeacherPortalModal';
 import InitialLoginPanel from './components/InitialLoginPanel';
 import OnboardingTour from './components/OnboardingTour';
+import ReferenceModal from './components/ReferenceModal';
 import Footer from './components/Footer';
 import ErrorBoundary from './components/ErrorBoundary';
 import MoleculeFallback from './components/MoleculeFallback';
 import { isPersistent } from './utils/safeStorage';
 
-export default function App({
-  // Props if any
-}) {
+export default function App() {
   const [isInitialAuthOpen, setIsInitialAuthOpen] = useState(true);
   const [isStoragePersistent] = useState(() => isPersistent());
   const [isGuest, setIsGuest] = useState(false);
 
-
-
-
-
-
-
-
+  // State Modal Profil Siswa, Portal Guru, & Referensi
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isTeacherPortalOpen, setIsTeacherPortalOpen] = useState(false);
+  const [isRefModalOpen, setIsRefModalOpen] = useState(false);
 
   const handleGuestEnter = () => {
     setIsInitialAuthOpen(false);
     setIsGuest(true);
-    // No profile or teacher portal will be opened for guest.
   };
-  // State Modal Profil Siswa & Portal Guru
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isTeacherPortalOpen, setIsTeacherPortalOpen] = useState(false);
 
   // Callback saat Siswa berhasil login dari panel awal
   const handleStudentLoginSuccess = () => {
+    setIsGuest(false);
     setIsInitialAuthOpen(false);
-    setIsProfileOpen(true); // Langsung tampilkan profil siswa
+    setIsProfileOpen(true);
   };
 
   // Callback saat Guru berhasil login dari panel awal
   const handleTeacherLoginSuccess = () => {
+    setIsGuest(false);
     setIsInitialAuthOpen(false);
-    setIsTeacherPortalOpen(true); // Langsung tampilkan dashboard guru
+    setIsTeacherPortalOpen(true);
   };
 
   return (
@@ -63,12 +57,12 @@ export default function App({
         </aside>
       )}
 
-      {/* Sticky Glass Navbar dengan pemicu Profil Siswa, Portal Guru, dan Login Awal */}
-      <Navbar 
-        onOpenProfile={() => setIsProfileOpen(true)} 
-        onOpenTeacherPortal={() => setIsTeacherPortalOpen(true)}
+      {/* Sticky Glass Navbar */}
+      <Navbar
+        onOpenProfile={() => setIsProfileOpen(true)}
         onOpenLoginPanel={() => setIsInitialAuthOpen(true)}
         onOpenGuest={handleGuestEnter}
+        isGuest={isGuest}
       />
 
       {/* Main Single Page Content */}
@@ -78,14 +72,14 @@ export default function App({
           <Hero />
         </ErrorBoundary>
 
-        {/* 2. Materi & Modul Section (Alkana, Alkena, Alkuna, Isomer, IUPAC Explorer) */}
+        {/* 2. Materi & Modul Section */}
         <ErrorBoundary errorMessage="Gagal memuat modul materi hidrokarbon.">
-          <MateriSection />
+          <MateriSection onOpenReferences={() => setIsRefModalOpen(true)} />
         </ErrorBoundary>
 
         {/* 3. Interactive 3D Molecule Lab */}
-        <ErrorBoundary 
-          errorMessage="Gagal memuat Lab Molekul 3D." 
+        <ErrorBoundary
+          errorMessage="Gagal memuat Lab Molekul 3D."
           fallback={<section id="lab" className="py-20 px-4 max-w-7xl mx-auto"><MoleculeFallback /></section>}
         >
           <MoleculeLab />
@@ -97,18 +91,19 @@ export default function App({
         </ErrorBoundary>
       </main>
 
-      {/* Panel Login Awal (Siswa & Guru) di Awal Buka Website */}
+      {/* Panel Login Awal (Siswa, Guru & Mode Tamu) */}
       <InitialLoginPanel
         isOpen={isInitialAuthOpen}
         onClose={() => setIsInitialAuthOpen(false)}
         onStudentLoginSuccess={handleStudentLoginSuccess}
         onTeacherLoginSuccess={handleTeacherLoginSuccess}
+        onGuestEnter={handleGuestEnter}
       />
 
-      {/* Pop-up Modal Profil Siswa Terintegrasi Firebase */}
-      <ProfileModal 
-        isOpen={isProfileOpen} 
-        onClose={() => setIsProfileOpen(false)} 
+      {/* Pop-up Modal Profil Siswa */}
+      <ProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
       />
 
       {/* Pop-up Portal & Dashboard Khusus Guru Kimia */}
@@ -117,11 +112,17 @@ export default function App({
         onClose={() => setIsTeacherPortalOpen(false)}
       />
 
+      {/* Modal Sumber Belajar & Referensi (APA) */}
+      <ReferenceModal
+        isOpen={isRefModalOpen}
+        onClose={() => setIsRefModalOpen(false)}
+      />
+
       {/* Panduan Tur Onboarding — hanya tampil sekali untuk pengguna baru */}
       <OnboardingTour />
 
       {/* Footer */}
-      <Footer />
+      <Footer onOpenReferences={() => setIsRefModalOpen(true)} />
     </div>
   );
 }

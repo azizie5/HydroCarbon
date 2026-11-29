@@ -572,15 +572,21 @@ export default function MoleculeLab() {
               </div>
             )}
 
-            {/* Instruction Tip below viewport */}
-            <div className="px-4 py-2 bg-stone-100/60 border-t border-stone-200/50 text-[11px] sm:text-xs text-stone-500 flex items-center justify-between">
+            {/* Instruction Tip & Atom Legend below viewport (Handout F07 & Prosedur 5-04) */}
+            <div className="px-4 py-2.5 bg-stone-100/80 border-t border-stone-200/60 text-[11px] sm:text-xs text-stone-600 flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-emerald-600" />
-                Klik & seret untuk memutar ruang 3D • Gulir mouse untuk zoom
+                <Info className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Klik &amp; seret untuk memutar • Gulir untuk zoom • Bola abu gelap = Karbon (C), putih = Hidrogen (H)</span>
               </span>
-              <span className="hidden sm:inline text-stone-400">
-                Rendering WebGL 60FPS
-              </span>
+              <a
+                href={`https://pubchem.ncbi.nlm.nih.gov/compound/${selectedMolecule.molviewCid}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline shrink-0"
+              >
+                <span>PubChem CID #{selectedMolecule.molviewCid}</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
           </div>
 
@@ -644,6 +650,25 @@ export default function MoleculeLab() {
                   Karakteristik Kimia:
                 </div>
                 {selectedMolecule.description}
+              </div>
+
+              {/* Aktivitas Pengamatan & Batas Model (Handout Lampiran F F07 / I-05) */}
+              <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/70 text-stone-700 text-xs leading-relaxed space-y-1.5">
+                <div className="font-bold text-amber-900">Pengamatan &amp; Batas Model 3D</div>
+                <p>
+                  <strong>Tugas amati:</strong> Temukan jumlah atom C &amp; H lalu putar model. Memutar kamera hanya mengubah sudut pandang layar; rumus &amp; sudut ikatan molekul tetap.
+                </p>
+                <p className="text-[11px] text-stone-500">
+                  Batas: Model statis menampilkan satu konformasi ideal.{' '}
+                  <a
+                    href={`https://molview.org/?cid=${selectedMolecule.molviewCid}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-emerald-700 font-semibold hover:underline inline-flex items-center gap-0.5"
+                  >
+                    Buka di MolView <ExternalLink className="w-3 h-3" />
+                  </a>
+                </p>
               </div>
 
               {/* Representation Model Style Toggles */}

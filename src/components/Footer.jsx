@@ -2,7 +2,7 @@ import React from 'react';
 import { Atom, Sparkles, HelpCircle } from 'lucide-react';
 import { useOnboardingTour } from '../hooks/useOnboardingTour';
 
-export default function Footer() {
+export default function Footer({ onOpenReferences }) {
   const currentYear = 2026;
   const { resetTour } = useOnboardingTour();
 
@@ -69,6 +69,17 @@ export default function Footer() {
             <li>
               <a href="#quiz" className="hover:text-emerald-700 transition-colors">Kuis Gamifikasi & Evaluasi</a>
             </li>
+            {onOpenReferences && (
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenReferences}
+                  className="hover:text-emerald-700 transition-colors cursor-pointer text-left font-semibold text-emerald-800"
+                >
+                  Sumber Belajar &amp; Referensi (APA)
+                </button>
+              </li>
+            )}
           </ul>
         </div>
 
