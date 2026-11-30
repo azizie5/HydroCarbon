@@ -73,7 +73,11 @@ export function mapAuthErrorMessage(errorCode) {
 }
 
 /**
- * Helper internal: periksa apakah UID terdaftar di `teachers/{uid}` dan sinkronkan cache/profil.
+ * Helper internal: periksa apakah UID atau Email terdaftar sebagai guru dan sinkronkan cache/profil.
+ * Mendukung pencarian melalui:
+ * 1. Koleksi `teachers/{uid}` (rekomendasi berbasis UID)
+ * 2. Koleksi `teachers/{email}` (memudahkan admin menambahkan guru sebelum akun pertama kali login)
+ * 3. Koleksi `users/{uid}` dengan field `role === 'guru'`
  * @param {import('firebase/auth').User} user
  * @returns {Promise<{ role: 'guru' | 'siswa', profileData: any }>}
  */
@@ -82,8 +86,25 @@ async function resolveUserRoleAndSync(user) {
   let profileData = null;
 
   try {
+    // 1. Cek teachers/{uid}
     const teacherRef = doc(db, 'teachers', user.uid);
-    const teacherSnap = await withTimeout(getDoc(teacherRef), 2000, null);
+    let teacherSnap = await withTimeout(getDoc(teacherRef), 2000, null);
+
+    // 2. Cek teachers/{email} jika belum ditemukan
+    if ((!teacherSnap || !teacherSnap.exists()) && user.email) {
+      const emailTeacherRef = doc(db, 'teachers', user.email.toLowerCase().trim());
+      teacherSnap = await withTimeout(getDoc(emailTeacherRef), 2000, null);
+    }
+
+    // 3. Cek users/{uid} jika memiliki atribut role === 'guru'
+    if (!teacherSnap || !teacherSnap.exists()) {
+      const userDocRef = doc(db, 'users', user.uid);
+      const userDocSnap = await withTimeout(getDoc(userDocRef), 2000, null);
+      if (userDocSnap && userDocSnap.exists() && userDocSnap.data()?.role === 'guru') {
+        teacherSnap = userDocSnap;
+      }
+    }
+
     if (teacherSnap && teacherSnap.exists()) {
       detectedRole = 'guru';
       profileData = teacherSnap.data();
@@ -237,7 +258,20 @@ export async function signInTeacher(email, password) {
 
   try {
     const teacherRef = doc(db, 'teachers', cred.user.uid);
-    const teacherSnap = await withTimeout(getDoc(teacherRef), 2500, null);
+    let teacherSnap = await withTimeout(getDoc(teacherRef), 2500, null);
+
+    if ((!teacherSnap || !teacherSnap.exists()) && cred.user.email) {
+      const emailTeacherRef = doc(db, 'teachers', cred.user.email.toLowerCase().trim());
+      teacherSnap = await withTimeout(getDoc(emailTeacherRef), 2500, null);
+    }
+
+    if (!teacherSnap || !teacherSnap.exists()) {
+      const userDocRef = doc(db, 'users', cred.user.uid);
+      const userDocSnap = await withTimeout(getDoc(userDocRef), 2500, null);
+      if (userDocSnap && userDocSnap.exists() && userDocSnap.data()?.role === 'guru') {
+        teacherSnap = userDocSnap;
+      }
+    }
 
     if (teacherSnap && teacherSnap.exists()) {
       const data = teacherSnap.data();
